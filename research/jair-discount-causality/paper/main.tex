@@ -67,14 +67,15 @@ discount, whether the common remedy of constraining the model to be monotone
 in discount repairs the decision, and when an instrument built from
 salesperson leniency helps or harms.
 {\bf Methods:} We analyse a single-index model of rep-driven confounding
-and build a semi-synthetic benchmark with a known causal response, scored by
+and build a synthetic benchmark with a known causal response, scored by
 revenue regret, with controls for the strength and direction of confounding,
 sample size, model capacity, and the validity of the instrument.
 {\bf Results:} Mild confounding barely moves the recommendation; strong
 confounding collapses it, and which direction is harmful depends on the win
 model. A monotone constraint repairs the fitted curve but not the decision,
-and under a saturating response it lowers the recommendation and raises
-regret. A leniency control function is close to an oracle on large books when
+and under a saturating response it lowers the recommendation, which raises
+regret whenever the unconstrained model already recommends too little
+discount. A leniency control function is close to an oracle on large books when
 salespeople are assigned as if at random, and is worse than no correction when
 lenient salespeople differ in skill or receive systematically different deals.
 We prove that the first of these failures is undetectable from the deal data
@@ -127,17 +128,23 @@ under-discounting (Proposition~\ref{prop:saturating}). In our benchmark this
 costs 4 to 11 points of revenue under moderate to strong confounding at the
 capacity of a production model.
 \item \textbf{Whether confounding matters depends on the model as much as on
-the data.} Regret is flat in the bias for small biases and then rises sharply
-(Proposition~\ref{prop:regret}). The direction of confounding that is harmful
+the data.} Regret is second order in the error of the recommended discount and is
+constant once the recommendation reaches the floor
+(Proposition~\ref{prop:regret}); in the benchmark it is small under mild
+confounding and large beyond it. \todo{Prove the dependence on $\rho$ for the
+linear-index model or keep this as an empirical statement.} The direction of confounding that is harmful
 flips between a model that under-fits the response and one that fits it well.
-At realistic sample sizes, the capacity of the win model moves regret by more
-than confounding does.
+With no confounding at all, a win model at production capacity loses 9\% of
+revenue to under-fitting, so capacity has to be assessed before confounding.
 \item \textbf{An instrument from rep leniency works under conditions that
 sales organizations rarely guarantee, and its failures cannot be seen in the
 data.} A control
 function built on leave-one-out rep leniency is within a point of an oracle
-on books of 20{,}000 deals with randomly assigned reps. If lenient reps are
-also weaker or stronger sellers, the corrected model is worse than the
+on books of 20{,}000 deals with randomly assigned reps. \todo{Reconcile with
+Tables~\ref{tab:exclusion} and~\ref{tab:assignment}, where a second
+implementation of the same correction loses 1.3 to 2.9\% with a valid
+instrument because of a heavy tail across books.} If lenient reps are
+also weaker sellers, the corrected model is worse than the
 uncorrected one, and we prove that no test on the deal data can detect it
 (Proposition~\ref{prop:undetectable}). If managers route deals to reps on
 unrecorded deal quality, the same happens, and the balance test and
@@ -570,8 +577,13 @@ $(q,\varepsilon)$ given $v$, which does not depend on $r$.
 The second model in part 1 satisfies every assumption of the instrument, so
 no test based on covariates, rep identity, discount and outcome can
 distinguish it from the first, while a control function fitted to the data
-recovers $\tilde g$. Part 3 says that tests for residual differences between
-reps have no power against skill that is a function of leniency. Writing
+recovers $\tilde g$. \todo{Part 3 needs restating. When reps have distinct
+leniencies, $(x,d,v)$ determines the rep, so the conditional independence
+holds for any skill and says nothing. What makes aligned skill invisible and
+unaligned skill visible is the additive form of the fitted model: state the
+result relative to that model class.} Part 3 is intended to say that tests
+for residual differences between reps have no power against skill that is a
+function of leniency. Writing
 $s_r=\kappa b_r+e_r$, only the component $e_r$ unrelated to leniency is
 visible.
 
@@ -682,10 +694,10 @@ discount is 8.6\%.}
 We note three results. First, with no confounding at all the production
 configuration loses 9.0\% of revenue, because fifty boosting rounds at a small
 learning rate under-read the steep initial part of the response; two hundred
-rounds lose 1.8\%. Second, added capacity moves the exposure from one
-direction of confounding to the other: the small model is nearly unaffected by
-whale confounding and badly affected by rescue confounding, and at 500 trees
-the reverse holds. The small model's under-reading happens to offset the
+rounds lose 1.8\%. Second, added capacity adds exposure to whale confounding without removing
+the exposure to rescue confounding: the small model loses 1.4\% under whale
+confounding and 22.6\% under rescue confounding, and at 500 trees both
+directions cost 10 to 13\%. The small model's under-reading happens to offset the
 upward bias from whale confounding. Third, the cost of the constraint under
 rescue confounding shrinks as capacity grows and is within noise at the two
 largest settings, while a cost under whale confounding appears, which
@@ -745,7 +757,8 @@ model is harmed mainly by whale confounding, the opposite of the production
 tree model.
 
 At 2{,}000 deals the corrected model again tracks the oracle, and both lose 3
-to 8\%. Under rescue confounding the naive model does better than either,
+to 8\%. Under moderate rescue confounding ($\rho=-0.3$ and $-0.6$) the naive
+model does better than either,
 because its bias offsets a small-sample tendency of the spline model to
 over-discount. The correction removes the bias as intended, but at this sample
 size removing it does not improve the decision under rescue confounding.
@@ -849,8 +862,8 @@ evidence against the instrument.
 \item When assignment is doubtful, prefer a recommendation that is robust over
 a stated range of direct effects to either trusting the correction or falling
 back to historical practice.
-\item On books of a few thousand deals the correction did not improve on
-the uncorrected model in our experiments.
+\item On books of a few thousand deals the correction helped under whale
+confounding and did not help under rescue confounding in our experiments.
 \end{itemize}
 
 \section{Limitations}
