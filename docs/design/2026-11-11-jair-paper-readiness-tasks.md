@@ -110,3 +110,9 @@ part), or a different venue: INFORMS Journal on Data Science or TMLR.
   academic-research-skills pipeline (citation existence, claim and source
   alignment, figure and table fidelity, disclosure) map to tasks A7, C4, C2
   and B4 here.
+
+## Status after the solver rerun and the council (2026-11-11, evening)
+
+- **A1 is done.** Cause: the library logistic routine stopped early on the spline models. One converged solver is now used everywhere, with a regression test. The four spline-based experiments were rerun at 30 seeds and the tables in `paper/tables/` regenerated.
+- **The manuscript prose about the spline experiments is now stale** against those tables (sections on the leniency control function, rep skill and non-random assignment). It has not been updated.
+- **The council recommended stopping the JAIR full article**; see `2026-11-11-jair-paper-council-topic.md`. Until the founder decides, no further work on sections A to D of this list is planned.
