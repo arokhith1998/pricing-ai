@@ -1,3 +1,0 @@
-causal 8.9
-obs 5.7
-mono 3.1
