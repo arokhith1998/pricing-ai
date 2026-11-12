@@ -41,22 +41,9 @@ from sklearn.preprocessing import SplineTransformer
 import leniency_cf as lc
 
 
-def _fit_logit(A: np.ndarray, y: np.ndarray, offset: np.ndarray,
-               ridge: float = 1e-4, iters: int = 30) -> np.ndarray:
-    """Newton logistic regression with a fixed offset. A includes a constant
-    in column 0, which is not penalized."""
-    b = np.zeros(A.shape[1])
-    pen = np.full(A.shape[1], ridge)
-    pen[0] = 0.0
-    for _ in range(iters):
-        p = 1.0 / (1.0 + np.exp(-(A @ b + offset)))
-        w = p * (1.0 - p)
-        step = np.linalg.solve((A * w[:, None]).T @ A + np.diag(pen),
-                               A.T @ (y - p) - pen * b)
-        b += step
-        if np.abs(step).max() < 1e-8:
-            break
-    return b
+def _fit_logit(A, y, offset, ridge: float = 1e-4):
+    """Kept for the tests; the solver now lives in leniency_cf."""
+    return lc.fit_logit(A, y, offset, ridge)
 
 
 @dataclass

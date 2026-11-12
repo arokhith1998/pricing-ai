@@ -23,7 +23,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import SplineTransformer
 
 HERE = Path(__file__).resolve().parent
@@ -50,14 +49,14 @@ class SplineWinModel:
             parts.append(extra[:, None])
         M = np.column_stack(parts)
         self.mu, self.sd = M.mean(axis=0), np.where(M.std(axis=0) > 0, M.std(axis=0), 1.0)
-        self.lr = LogisticRegression(C=1e4, max_iter=3000).fit(
-            (M - self.mu) / self.sd, train["is_won"].to_numpy().astype(int))
+        A = np.column_stack([np.ones(len(M)), (M - self.mu) / self.sd])
+        self.coef = lc.fit_logit(A, train["is_won"].to_numpy().astype(float))
         self.has_extra = extra is not None
 
     def curve(self, test: pd.DataFrame, grid: np.ndarray,
               extra_values: np.ndarray | None = None) -> np.ndarray:
-        b = self.lr.coef_[0] / self.sd
-        b0 = float(self.lr.intercept_[0] - (self.mu * b).sum())
+        b = self.coef[1:] / self.sd
+        b0 = float(self.coef[0] - (self.mu * b).sum())
         nx = len(self.cols) - 1
         X = lc.design(test, self.cols).to_numpy()[:, 1:]
         S = self.sp.transform(grid[:, None])

@@ -32,7 +32,6 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 from lightgbm import LGBMClassifier
-from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import SplineTransformer
 
 from pricing import model as pm
@@ -54,6 +53,51 @@ def design(book: pd.DataFrame, columns: list[str] | None = None) -> pd.DataFrame
 
 def _ols(X: np.ndarray, y: np.ndarray) -> np.ndarray:
     return np.linalg.lstsq(X, y, rcond=None)[0]
+
+
+def fit_logit(A: np.ndarray, y: np.ndarray, offset: np.ndarray | None = None,
+              ridge: float = 1e-4, max_iter: int = 100, tol: float = 1e-8) -> np.ndarray:
+    """Logistic regression by Newton's method with step halving.
+
+    A has a constant in column 0, which is not penalized; the other
+    coefficients carry a small ridge penalty 0.5 * ridge * b^2 on the summed
+    loss (the same as scikit-learn's C = 1 / ridge). Raises if the gradient is
+    not driven below `tol` per observation.
+
+    Written out because scikit-learn's LogisticRegression, at its default
+    tolerance, stopped far from the optimum on the ill-conditioned spline
+    designs used here (condition number around 1e5 to 1e6): the fitted curve
+    was an early-stopped one, not the maximum-likelihood one.
+    """
+    y = np.asarray(y, dtype=float)
+    off = np.zeros(len(y)) if offset is None else offset
+    pen = np.full(A.shape[1], ridge)
+    pen[0] = 0.0
+
+    def loss(b):
+        z = A @ b + off
+        return float((np.logaddexp(0.0, z) - y * z).sum() + 0.5 * (pen * b * b).sum())
+
+    b = np.zeros(A.shape[1])
+    cur = loss(b)
+    for _ in range(max_iter):
+        p = 1.0 / (1.0 + np.exp(-(A @ b + off)))
+        grad = A.T @ (y - p) - pen * b
+        if np.abs(grad).max() < tol * len(y):
+            return b
+        w = p * (1.0 - p)
+        step = np.linalg.solve((A * w[:, None]).T @ A + np.diag(pen), grad)
+        t = 1.0
+        while t > 1e-8:
+            new = loss(b + t * step)
+            if new <= cur:
+                break
+            t *= 0.5
+        b, cur = b + t * step, new
+    p = 1.0 / (1.0 + np.exp(-(A @ b + off)))
+    if np.abs(A.T @ (y - p) - pen * b).max() >= tol * len(y):
+        raise RuntimeError("fit_logit did not converge")
+    return b
 
 
 def loo_leniency(resid: np.ndarray, rep: np.ndarray) -> np.ndarray:
@@ -171,10 +215,10 @@ def diagnostic(book: pd.DataFrame, fs: FirstStage) -> Diagnostic:
     v = fs.resid / fs.resid.std()
     M = np.column_stack([X.to_numpy()[:, 1:], S, v])
     M = (M - M.mean(axis=0)) / np.where(M.std(axis=0) > 0, M.std(axis=0), 1.0)
-    y = book["is_won"].to_numpy().astype(int)
-    lr = LogisticRegression(C=1e4, max_iter=2000).fit(M, y)
-    p = lr.predict_proba(M)[:, 1]
+    y = book["is_won"].to_numpy().astype(float)
     A = np.column_stack([np.ones(len(M)), M])
+    b = fit_logit(A, y)
+    p = 1.0 / (1.0 + np.exp(-(A @ b)))
     cov = np.linalg.pinv((A * (p * (1 - p))[:, None]).T @ A)
-    coef = float(lr.coef_[0][-1])
+    coef = float(b[-1])
     return Diagnostic(coef, coef / float(np.sqrt(cov[-1, -1])))
