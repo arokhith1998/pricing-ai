@@ -174,7 +174,7 @@ export default function AuditDemoPlayer() {
 
       <p
         className="pk-small m-0 mt-3 min-h-[3.5rem] max-w-[80ch] text-fg"
-        aria-live="polite"
+        aria-live="off"
         data-testid="demo-caption"
       >
         {chapter.caption}

@@ -56,6 +56,7 @@ describe("storyboard", () => {
       "Reconciliation passes to the cent",
       "31 accounts, 360 billing periods",
       "766 cost rows read",
+      "Five of the 31 accounts shown",
       "10 keys, declared by you",
       "MA-01",
       "MA-02",
@@ -164,12 +165,12 @@ describe("player", () => {
 });
 
 describe("player behaviour", () => {
-  it("shows the caption below the stage, not inside it, in a polite live region", () => {
+  it("shows the caption below the stage, not inside it, not announced during playback (transcript carries it)", () => {
     const { container } = render(createElement(AuditDemoPlayer));
     const stage = container.querySelector('[data-testid="demo-stage"]') as HTMLElement;
     const cap = container.querySelector('[data-testid="demo-caption"]') as HTMLElement;
     expect(stage.contains(cap)).toBe(false);
-    expect(cap.getAttribute("aria-live")).toBe("polite");
+    expect(cap.getAttribute("aria-live")).toBe("off");
     expect(cap.textContent).toBe(DEMO_CHAPTERS[0].caption);
   });
 
