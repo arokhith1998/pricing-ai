@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-12-01T23:34:51Z",
+  "updated": "2026-12-01T23:35:27Z",
   "config": {
     "max_concurrent": 4
   },
@@ -5217,6 +5217,38 @@
         "approver": "product owner",
         "ts": "2026-12-01T21:00:28Z"
       }
+    },
+    {
+      "id": "PK-122",
+      "title": "Workbook outputs the readout template still needs: Out_Credits, top_n_share, method appendix, PivotTable cross-check, cost-unit scale",
+      "agent": "data-engineer",
+      "status": "BACKLOG",
+      "dependencies": [
+        "PK-118"
+      ],
+      "owns": [
+        "tools/build_audit_workbook.py",
+        "gtm/ai-margin-audit-workbook.xlsx"
+      ],
+      "branch": null,
+      "worktree": null,
+      "acceptance": [
+        "Out_Credits, top_n_share and the method log sheet are generated and fill {{credits_by_account}}, {{top_share}} and the method appendix in the delivery template",
+        "the cents cost file (cost-anthropic-cents.csv) is exercised through a cost-unit scale parameter and reproduces the answer key to the cent in a real engine",
+        "a PivotTable or equivalent cross-check ties to the per-account totals; no customer data; no em dashes"
+      ],
+      "tests": {
+        "required": [
+          "tests/test_audit_workbook_known_answer.py"
+        ],
+        "ci_run": null
+      },
+      "pr": null,
+      "review": null,
+      "blocked_by": null,
+      "created": "2026-12-01T23:35:27Z",
+      "updated": "2026-12-01T23:35:27Z",
+      "notes": []
     }
   ]
 }
