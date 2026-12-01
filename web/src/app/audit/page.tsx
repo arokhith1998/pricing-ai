@@ -51,7 +51,7 @@ export default function AuditPage() {
         <PageHeader title="Find which customers cost you more than they pay." />
         <p className="pk-body m-0 mt-3">
           <Link href="/demo" className="text-teal underline-offset-4 hover:underline">
-            Watch the 60-second demo
+            Watch the demo
           </Link>
         </p>
       </Section>
