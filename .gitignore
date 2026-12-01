@@ -106,3 +106,4 @@ decks/_sanity-*.png
 # personal data from outreach stays in the Google Sheet, never in the public repo
 docs/ops/outreach-queue-*.csv
 gtm/outreach/
+gtm/award/*.mp4
