@@ -7,7 +7,7 @@
 Objective: Stand up the multi-agent engineering org and prove it on a real task
 Sprint: 2026-08-29 agent-org phase 1
 Active work: 0/4
-Updated: 2026-12-01T20:19:44Z
+Updated: 2026-12-01T20:22:40Z
 
 ## REVIEW
 - **PK-119** Immersive audit demo on the site: 60-second Figma recording with chapter player, audit plus follow-on subscription (F20)  (web-engineer, PR #103)
@@ -25,13 +25,11 @@ Updated: 2026-12-01T20:19:44Z
 - **PK-89** Hotfix: add stripe and chargebee to the web SOURCE_SYSTEMS union so main's web CI is green  (web-engineer, PR #92)
   - owns: web/src/lib/salesforce-adapter.ts
 
-## APPROVED
-- **PK-97** Write the audit delivery template and the workbook spec mapped to the method log  (customer-success, PR #102)
-  - owns: gtm/ai-margin-audit-delivery-template.md, gtm/ai-margin-audit-workbook-spec.md
-
 ## READY
 - **PK-114** Contact page and pricing footers follow the two sheet tabs: audit-first wording, band only on deal-guidance tiers  (web-engineer, deps PK-112,PK-113)
   - owns: web/src/app/contact/page.tsx, web/src/app/pricing/page.tsx#tier_footers, web/test/contact-page.test.ts
+- **PK-118** Build the audit workbook from the PK-97 spec and verify it against the PK-99 planted answer key  (data-engineer, deps PK-97)
+  - owns: tools/build_audit_workbook.py, gtm/ai-margin-audit-workbook.xlsx, tests/test_audit_workbook_known_answer.py
 - **PK-7** Declare openai as a dev-only dependency for the cross-model reviewer  (ai-engineer, deps PK-5)
   - owns: requirements-dev.txt, .env.example, tools/oai_panel.py, tools/oai_panel_pricing_os.py, tools/oai_launch_panel.py
 - **PK-94** Seed the objection inventory with the audit-motion objections, marked predicted  (sales-outreach)
@@ -60,8 +58,6 @@ Updated: 2026-12-01T20:19:44Z
   - owns: web/src/app/prototype, web/test/prototype-audit.test.ts
 - **PK-115** Before-and-after readout: re-measure contribution margin per customer 60 to 90 days after the audit  (backend-engineer, deps PK-99)
   - owns: pricing/margin_compare.py, tests/test_margin_compare.py
-- **PK-118** Build the audit workbook from the PK-97 spec and verify it against the PK-99 planted answer key  (data-engineer, deps PK-97)
-  - owns: tools/build_audit_workbook.py, gtm/ai-margin-audit-workbook.xlsx, tests/test_audit_workbook_known_answer.py
 - **PK-13** Reconcile task owns claims with OWNERSHIP.md test-file carve-out  (pk-lead)
 - **PK-16** Copilot hierarchy slices compare every BU and product line to the global 5% fallback instead of the segment-aware reference  (backend-engineer)
 - **PK-2** agentctl creates and removes the git worktree on assign/done  (pk-lead)
@@ -200,4 +196,5 @@ Updated: 2026-12-01T20:19:44Z
 - **PK-77** Redesign the pricing page and clear its claims that exceed the evidence  (web-engineer, PR #91, deps PK-75)
 - **PK-86** Pin the Anthropic SDK to the range CI proved green and make the matching schema test hold on 2.7  (ai-engineer, PR #82)
 - **PK-9** Founder strip credential, delete dead FounderCta, and path-as-link-text cleanup  (web-engineer, PR #65)
+- **PK-97** Write the audit delivery template and the workbook spec mapped to the method log  (customer-success, PR #102)
 - **PK-99** Add the customer cost-period grain and plant a cost answer key  (data-engineer, PR #96)

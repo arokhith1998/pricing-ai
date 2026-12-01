@@ -534,3 +534,6 @@
 {"ts": "2026-12-01T20:12:20Z", "event": "status", "task": "PK-97", "agent": "customer-success", "detail": "REVIEW -> QA: review approve-with-nits"}
 {"ts": "2026-12-01T20:19:25Z", "event": "status", "task": "PK-119", "agent": "web-engineer", "detail": "IN_PROGRESS -> REVIEW: PR #103"}
 {"ts": "2026-12-01T20:19:44Z", "event": "status", "task": "PK-97", "agent": "customer-success", "detail": "QA -> APPROVED: CI run 46735061001"}
+{"ts": "2026-12-01T20:22:38Z", "event": "status", "task": "PK-97", "agent": "customer-success", "detail": "APPROVED -> MERGED: merged as 5aee712, human-approved by product owner"}
+{"ts": "2026-12-01T20:22:39Z", "event": "status", "task": "PK-97", "agent": "customer-success", "detail": "MERGED -> DONE"}
+{"ts": "2026-12-01T20:22:40Z", "event": "status", "task": "PK-118", "agent": "data-engineer", "detail": "BACKLOG -> READY"}
