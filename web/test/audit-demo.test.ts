@@ -5,18 +5,25 @@
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { cleanup, fireEvent, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import DemoPage, { metadata } from "@/app/demo/page";
 import AuditDemoPlayer from "@/components/AuditDemoPlayer";
 import { DEMO_CHAPTERS, DEMO_DURATION, DEMO_SYNTHETIC_LABEL, chapterIndexAt } from "@/app/demo/chapters";
+import { FOLLOW_ON_PRICE_TEXT } from "@/lib/audit-offer";
 import { BOOKING_LABEL, BOOKING_URL } from "@/lib/site-nav";
 import { marginViolations, stringLiterals } from "./cost-basis-guard";
 
 afterEach(cleanup);
 
 const read = (f: string) => readFileSync(f, "utf8");
-const FILES = ["src/app/demo/page.tsx", "src/app/demo/chapters.ts", "src/components/AuditDemoPlayer.tsx"];
+const FILES = [
+  "src/app/demo/page.tsx",
+  "src/app/demo/chapters.ts",
+  "src/app/demo/video-text.ts",
+  "src/components/AuditDemoPlayer.tsx",
+  "src/lib/audit-offer.ts",
+];
 const FORBIDDEN = /autonomous|guarantee[sd]?\b|increase (your )?margins?|proven|testimonial|case stud/i;
 
 describe("storyboard", () => {
@@ -24,11 +31,11 @@ describe("storyboard", () => {
     expect(DEMO_CHAPTERS.map((c) => c.start)).toEqual([0, 6, 14, 22, 32, 40, 48, 56]);
     expect(DEMO_CHAPTERS.map((c) => c.title)).toEqual([
       "Which customers cost more to serve than they pay?",
-      "Day 1: secure intake",
-      "Attribution you can audit",
-      "Customer health table",
-      "Heavy users and break-even",
-      "The packaging fix",
+      "Day 0: validated intake",
+      "Days 1 to 4: attribution you can audit",
+      "Day 4: customer health table",
+      "Day 5: heavy users and break-even",
+      "Day 10: the packaging fix",
       "After the audit: $2,500 a month",
       "Book a 20-minute call",
     ]);
@@ -43,8 +50,22 @@ describe("storyboard", () => {
   it("every chapter has a caption, and the key facts are in them", () => {
     for (const c of DEMO_CHAPTERS) expect(c.caption.length).toBeGreaterThan(20);
     const all = DEMO_CHAPTERS.map((c) => c.caption).join(" ");
-    for (const f of ["70.7%", "29.3%", "never spread", "MA-01", "MA-02", "MA-04", "750,000 credits a month", "hand-run service, not a software login"]) {
-      expect(all.replace("is never spread across customers", "never spread")).toContain(f);
+    for (const f of [
+      "$425,398.50 = $300,952.24 attributed directly + $124,446.26 unallocated, kept on its own line",
+      "15 rows excluded with reasons",
+      "Reconciliation passes to the cent",
+      "31 accounts, 360 billing periods",
+      "766 cost rows read",
+      "10 keys, declared by you",
+      "MA-01",
+      "MA-02",
+      "MA-04",
+      "750,000 credits a month",
+      "No promised result: a change is only stated after a measured re-run on your numbers.",
+      "A hand-run service, not a software login",
+      "No audit-fee credit on the first two audits",
+    ]) {
+      expect(all).toContain(f);
     }
   });
 
@@ -79,8 +100,9 @@ describe("/demo page", () => {
   it("carries the F20 subscription wording", () => {
     const { container } = render(createElement(DemoPage));
     const sub = container.querySelector('[data-testid="subscription-block"]')?.textContent ?? "";
-    expect(sub).toContain("After the audit, $2,500 a month");
-    expect(sub).toContain("per-customer contribution margin, customer-supplied cost basis view current on fresh exports");
+    expect(sub).toContain(`After the audit, ${FOLLOW_ON_PRICE_TEXT} a month`);
+    expect(sub).toContain("$2,500 a month");
+    expect(sub).toContain("per-customer view of revenue less cost to serve current on fresh exports");
     expect(sub).toContain("re-measure at 60 to 90 days");
     expect(sub).toContain("what moved on your own numbers");
     expect(sub).toContain("hand-run service, not a software login");
@@ -138,5 +160,62 @@ describe("player", () => {
     expect(video.currentTime).toBe(6);
     fireEvent.keyDown(stage, { key: "ArrowRight" });
     expect(video.currentTime).toBe(11);
+  });
+});
+
+describe("player behaviour", () => {
+  it("shows the caption below the stage, not inside it, in a polite live region", () => {
+    const { container } = render(createElement(AuditDemoPlayer));
+    const stage = container.querySelector('[data-testid="demo-stage"]') as HTMLElement;
+    const cap = container.querySelector('[data-testid="demo-caption"]') as HTMLElement;
+    expect(stage.contains(cap)).toBe(false);
+    expect(cap.getAttribute("aria-live")).toBe("polite");
+    expect(cap.textContent).toBe(DEMO_CHAPTERS[0].caption);
+  });
+
+  it("has no mute control and ignores the m key and modified keys", () => {
+    const { container } = render(createElement(AuditDemoPlayer));
+    const video = container.querySelector("video") as HTMLVideoElement;
+    const stage = container.querySelector('[data-testid="demo-stage"]') as HTMLElement;
+    expect(container.textContent).not.toMatch(/Unmute|Mute/);
+    fireEvent.keyDown(stage, { key: "ArrowRight", ctrlKey: true });
+    fireEvent.keyDown(stage, { key: "ArrowRight", metaKey: true });
+    fireEvent.keyDown(stage, { key: "ArrowRight", altKey: true });
+    expect(video.currentTime).toBe(0);
+  });
+
+  it("does not autoplay under prefers-reduced-motion and does when it is not set", () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+    const mm = (matches: boolean) =>
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        writable: true,
+        value: () => ({ matches }),
+      });
+    mm(true);
+    render(createElement(AuditDemoPlayer));
+    expect(play).not.toHaveBeenCalled();
+    cleanup();
+    mm(false);
+    render(createElement(AuditDemoPlayer));
+    expect(play).toHaveBeenCalledTimes(1);
+    play.mockRestore();
+    // @ts-expect-error restore the jsdom default of no matchMedia
+    delete window.matchMedia;
+  });
+
+  it("shows the error fallback when the video fails", () => {
+    const { container } = render(createElement(AuditDemoPlayer));
+    fireEvent.error(container.querySelector("video") as HTMLVideoElement);
+    expect(container.querySelector('[data-testid="demo-error"]')?.textContent).toContain("not available");
+    expect(container.querySelector('button[aria-label="Play the 60-second demo"]')).toBeNull();
+  });
+
+  it("moves focus to the stage when the big play button starts playback", () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+    const { container } = render(createElement(AuditDemoPlayer));
+    fireEvent.click(container.querySelector('button[aria-label="Play the 60-second demo"]') as HTMLElement);
+    expect(document.activeElement).toBe(container.querySelector('[data-testid="demo-stage"]'));
+    play.mockRestore();
   });
 });

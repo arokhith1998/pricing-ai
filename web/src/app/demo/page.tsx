@@ -1,7 +1,7 @@
 import AuditDemoPlayer from "@/components/AuditDemoPlayer";
 import { Button, Eyebrow, PageHeader, Section } from "@/components/ui";
 import { pageMetadata } from "@/lib/page-metadata";
-import { AUDIT_DAYS, AUDIT_PRICE } from "@/lib/audit-offer";
+import { AUDIT_DAYS, AUDIT_PRICE, FOLLOW_ON_PRICE_TEXT } from "@/lib/audit-offer";
 import { BOOKING_LABEL, BOOKING_URL } from "@/lib/site-nav";
 import { DEMO_CHAPTERS, DEMO_SYNTHETIC_LABEL } from "./chapters";
 
@@ -16,13 +16,13 @@ export const metadata = pageMetadata({
 });
 
 // F20 wording, from the runbook's Day 14 close.
-export const AUDIT_BLOCK = {
+const AUDIT_BLOCK = {
   title: `The ${AUDIT_DAYS}-day audit, ${AUDIT_PRICE} fixed`,
-  body: "You send billing and cost exports. In 14 days you get which customers and plans cost more to serve than they pay, the usage level where each stops covering its cost, and one recommended packaging structure with two alternatives. We recommend, you decide.",
+  body: `You send billing and cost exports. In ${AUDIT_DAYS} days you get which customers and plans cost more to serve than they pay, the usage level where each stops covering its cost, and one recommended packaging structure with two alternatives. We recommend, you decide.`,
 };
-export const SUBSCRIPTION_BLOCK = {
-  title: "After the audit, $2,500 a month",
-  body: "We keep your per-customer contribution margin, customer-supplied cost basis view current on fresh exports, and re-measure at 60 to 90 days so you see what moved on your own numbers. It is a hand-run service, not a software login. There is no audit-fee credit on the first two audits, and we promise no outcome.",
+const SUBSCRIPTION_BLOCK = {
+  title: `After the audit, ${FOLLOW_ON_PRICE_TEXT} a month`,
+  body: "We keep your per-customer view of revenue less cost to serve current on fresh exports, and re-measure at 60 to 90 days so you see what moved on your own numbers. It is a hand-run service, not a software login. There is no audit-fee credit on the first two audits, and we promise no outcome.",
 };
 
 export default function DemoPage() {

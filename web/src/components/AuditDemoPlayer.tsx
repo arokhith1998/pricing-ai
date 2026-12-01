@@ -11,8 +11,6 @@ import {
   formatTime,
 } from "@/app/demo/chapters";
 
-export { DEMO_CHAPTERS } from "@/app/demo/chapters";
-
 function safePlay(v: HTMLVideoElement) {
   try {
     void v.play?.()?.catch(() => {});
@@ -21,17 +19,19 @@ function safePlay(v: HTMLVideoElement) {
   }
 }
 
+type WebkitVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
+
 // PK-119: immersive player for the recorded audit walkthrough. Muted autoplay
 // only when the visitor has not asked for reduced motion; otherwise the poster
-// and a play button. Keys (stage focused): space or k play/pause, left/right
-// seek 5 s, j/l seek 10 s, up/down chapter, m mute, f fullscreen, 0 restart.
+// and a play button. The video has no audio, so there is no mute control.
+// Keys (stage focused): space or k play/pause, left/right seek 5 s, j/l seek
+// 10 s, up/down chapter, f fullscreen, 0 restart. Modified keys are ignored.
 export default function AuditDemoPlayer() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(DEMO_DURATION);
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(true);
   const [failed, setFailed] = useState(false);
 
   const active = chapterIndexAt(time);
@@ -63,21 +63,20 @@ export default function AuditDemoPlayer() {
     else v.pause();
   }, []);
 
-  const toggleMute = useCallback(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    v.muted = !v.muted;
-    setMuted(v.muted);
-  }, []);
-
   const fullscreen = useCallback(() => {
     const el = stageRef.current;
-    if (!el) return;
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void el.requestFullscreen?.();
+    const v = videoRef.current as WebkitVideo | null;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+    } else if (el && typeof el.requestFullscreen === "function") {
+      void el.requestFullscreen();
+    } else if (v && typeof v.webkitEnterFullscreen === "function") {
+      v.webkitEnterFullscreen();
+    }
   }, []);
 
   function onKeyDown(e: React.KeyboardEvent) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const v = videoRef.current;
     const now = v ? v.currentTime : time;
     switch (e.key) {
@@ -103,9 +102,6 @@ export default function AuditDemoPlayer() {
       case "ArrowDown":
         seek(DEMO_CHAPTERS[Math.min(DEMO_CHAPTERS.length - 1, chapterIndexAt(now) + 1)].start);
         break;
-      case "m":
-        toggleMute();
-        break;
       case "f":
         fullscreen();
         break;
@@ -125,7 +121,7 @@ export default function AuditDemoPlayer() {
       <div
         ref={stageRef}
         role="group"
-        aria-label="Audit demo video. Space plays or pauses, arrow keys seek, M mutes, F toggles full screen."
+        aria-label="Audit demo video. Space plays or pauses, arrow keys seek, F toggles full screen."
         tabIndex={0}
         onKeyDown={onKeyDown}
         data-testid="demo-stage"
@@ -147,13 +143,16 @@ export default function AuditDemoPlayer() {
           onClick={toggle}
           className="aspect-video w-full bg-black"
         />
-        <span className="pk-micro absolute right-3 top-3 rounded-full border border-control bg-black/70 px-3 py-1 text-fg">
+        <span className="pk-micro absolute left-3 top-3 rounded-full border border-control bg-black/70 px-3 py-1 text-fg">
           {DEMO_SYNTHETIC_LABEL}
         </span>
         {!playing && !failed ? (
           <button
             type="button"
-            onClick={toggle}
+            onClick={() => {
+              toggle();
+              stageRef.current?.focus();
+            }}
             aria-label="Play the 60-second demo"
             className="absolute inset-0 m-auto flex h-20 w-20 items-center justify-center rounded-full bg-teal text-bg hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
           >
@@ -163,19 +162,23 @@ export default function AuditDemoPlayer() {
           </button>
         ) : null}
         {failed ? (
-          <p className="pk-body absolute inset-0 m-0 flex items-center justify-center bg-black/80 p-6 text-center text-fg">
+          <p
+            role="alert"
+            data-testid="demo-error"
+            className="pk-body absolute inset-0 m-0 flex items-center justify-center bg-black/80 p-6 text-center text-fg"
+          >
             The video is not available right now. The transcript below has the full walkthrough.
           </p>
         ) : null}
-        <div
-          className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-4 pb-3 pt-10"
-          data-testid="demo-caption"
-        >
-          <p className="pk-small m-0 max-w-[70ch] text-fg" aria-hidden>
-            {chapter.caption}
-          </p>
-        </div>
       </div>
+
+      <p
+        className="pk-small m-0 mt-3 min-h-[3.5rem] max-w-[80ch] text-fg"
+        aria-live="polite"
+        data-testid="demo-caption"
+      >
+        {chapter.caption}
+      </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-3 text-small text-muted">
         <button
@@ -184,14 +187,6 @@ export default function AuditDemoPlayer() {
           className="inline-flex min-h-11 items-center rounded-control border border-control px-4 text-fg hover:border-teal/60"
         >
           {playing ? "Pause" : "Play"}
-        </button>
-        <button
-          type="button"
-          onClick={toggleMute}
-          aria-pressed={muted}
-          className="inline-flex min-h-11 items-center rounded-control border border-control px-4 text-fg hover:border-teal/60"
-        >
-          {muted ? "Unmute" : "Mute"}
         </button>
         <button
           type="button"

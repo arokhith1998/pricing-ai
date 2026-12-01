@@ -31,7 +31,7 @@ describe("Landing page", () => {
       "For B2B and AI software companies moving from flat or per-seat to usage or outcome pricing.",
     );
     // The h1 is the first thing in the main, and the audience sentence follows it.
-    // The hero then carries the booking button and one quiet link to /audit.
+    // The hero then carries the booking button and two quiet links (/audit, /demo).
     const hero = container.querySelector("main > section");
     expect(hero?.textContent).toBe(
       "See which customers cost more to serve than they pay.For B2B and AI software companies moving from flat or per-seat to usage or outcome pricing.Book a 20-minute callSee the 14-day auditWatch the 60-second demo",
@@ -79,6 +79,7 @@ describe("Landing page", () => {
     ]);
     expect(links[0].className).toContain("bg-teal");
     expect(links[1].className).not.toContain("bg-teal");
+    expect(links[2].className).not.toContain("bg-teal");
   });
 
   it("has exactly three sections and ordered h2s, nothing else", () => {

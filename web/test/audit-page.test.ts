@@ -9,6 +9,7 @@ import { createElement } from "react";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { AUDIT_FOLLOW_ON } from "@/lib/audit-offer";
 import AuditPage, { dynamic, metadata } from "@/app/audit/page";
 import { BOOKING_LABEL, BOOKING_URL } from "@/lib/site-nav";
 import { DECLARED_LABEL, marginViolations, stringLiterals } from "./cost-basis-guard";
@@ -94,7 +95,7 @@ describe("/audit", () => {
       "If we do not deliver the 14-day readout, you pay nothing.",
     );
     expect(container.querySelector('[data-testid="follow-on"]')?.textContent).toBe(
-      "An ongoing subscription is available after the audit, priced with you.",
+      AUDIT_FOLLOW_ON,
     );
     expect(text).toContain("We recommend, you decide; we do not promise recovered revenue.");
     expect(
@@ -103,8 +104,9 @@ describe("/audit", () => {
         ?.closest("section")
         ?.contains(container.querySelector('[data-testid="delivery-guarantee"]')),
     ).toBe(true);
-    // The only dollar figure is the fee; the subscription has none.
-    expect(new Set(text.match(/\$[\d,.]+[KMB]?/g) ?? [])).toEqual(new Set(["$7,500"]));
+    // F20: the only dollar figures are the fee and the follow-on subscription.
+    expect(new Set(text.match(/\$[\d,.]+[KMB]?/g) ?? [])).toEqual(new Set(["$7,500", "$2,500"]));
+    expect(AUDIT_FOLLOW_ON).toContain("$2,500 a month");
   });
 
   it("states who it is for and the readiness line", () => {
