@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import DemoPage, { metadata } from "@/app/demo/page";
 import AuditDemoPlayer from "@/components/AuditDemoPlayer";
 import { DEMO_CHAPTERS, DEMO_DURATION, DEMO_SYNTHETIC_LABEL, chapterIndexAt } from "@/app/demo/chapters";
-import { FOLLOW_ON_PRICE_TEXT } from "@/lib/audit-offer";
+import { AUDIT_FOLLOW_ON, FOLLOW_ON_PRICE_TEXT } from "@/lib/audit-offer";
 import { BOOKING_LABEL, BOOKING_URL } from "@/lib/site-nav";
 import { marginViolations, stringLiterals } from "./cost-basis-guard";
 
@@ -27,8 +27,8 @@ const FILES = [
 const FORBIDDEN = /autonomous|guarantee[sd]?\b|increase (your )?margins?|proven|testimonial|case stud/i;
 
 describe("storyboard", () => {
-  it("has the eight chapters at the agreed times, ordered and within 0..60", () => {
-    expect(DEMO_CHAPTERS.map((c) => c.start)).toEqual([0, 6, 14, 22, 32, 40, 48, 56]);
+  it("has the nine chapters at the agreed times, ordered and within 0..68", () => {
+    expect(DEMO_CHAPTERS.map((c) => c.start)).toEqual([0, 6, 14, 22, 32, 40, 48, 56, 64]);
     expect(DEMO_CHAPTERS.map((c) => c.title)).toEqual([
       "Which customers cost more to serve than they pay?",
       "Day 0: validated intake",
@@ -37,6 +37,7 @@ describe("storyboard", () => {
       "Day 5: heavy users and break-even",
       "Day 10: the packaging fix",
       "After the audit: $2,500 a month",
+      "In development: connect once, see it every month",
       "Book a 20-minute call",
     ]);
     DEMO_CHAPTERS.forEach((c, i) => {
@@ -44,7 +45,7 @@ describe("storyboard", () => {
       expect(c.start).toBeLessThan(DEMO_DURATION);
       if (i > 0) expect(c.start).toBeGreaterThan(DEMO_CHAPTERS[i - 1].start);
     });
-    expect(DEMO_DURATION).toBe(60);
+    expect(DEMO_DURATION).toBe(68);
   });
 
   it("every chapter has a caption, and the key facts are in them", () => {
@@ -63,7 +64,8 @@ describe("storyboard", () => {
       "MA-04",
       "750,000 credits a month",
       "No promised result: a change is only stated after a measured re-run on your numbers.",
-      "A hand-run service, not a software login",
+      "Hand-run on your exports today; API connection and dashboard in development",
+      "In development, not yet available",
       "No audit-fee credit on the first two audits",
     ]) {
       expect(all).toContain(f);
@@ -76,6 +78,8 @@ describe("storyboard", () => {
     expect(chapterIndexAt(6)).toBe(1);
     expect(chapterIndexAt(47)).toBe(5);
     expect(chapterIndexAt(59)).toBe(7);
+    expect(chapterIndexAt(63.9)).toBe(7);
+    expect(chapterIndexAt(64)).toBe(8);
   });
 });
 
@@ -90,7 +94,7 @@ describe("/demo page", () => {
       "Synthetic sample data. No customer data, no real results.",
     );
     expect(DEMO_SYNTHETIC_LABEL).toBe("Synthetic sample data. No customer data, no real results.");
-    expect(container.querySelectorAll('[data-testid="transcript"] li')).toHaveLength(8);
+    expect(container.querySelectorAll('[data-testid="transcript"] li')).toHaveLength(9);
     const cta = [...container.querySelectorAll("main a")].filter((a) => a.className.includes("bg-teal"));
     expect(cta).toHaveLength(1);
     expect(cta[0].textContent).toBe(BOOKING_LABEL);
@@ -106,7 +110,8 @@ describe("/demo page", () => {
     expect(sub).toContain("per-customer view of revenue less cost to serve current on fresh exports");
     expect(sub).toContain("re-measure at 60 to 90 days");
     expect(sub).toContain("what moved on your own numbers");
-    expect(sub).toContain("hand-run service, not a software login");
+    expect(sub).toContain("hand-run on your exports today; API connection and dashboard in development");
+    expect(sub).not.toContain("software login");
     expect(sub).toContain("no audit-fee credit on the first two audits");
   });
 
@@ -131,7 +136,7 @@ describe("player", () => {
   it("renders the chapter rail, marks the first chapter active and keeps the label on the stage", () => {
     const { container } = render(createElement(AuditDemoPlayer));
     const items = container.querySelectorAll('ol[aria-label="Chapters"] button');
-    expect(items).toHaveLength(8);
+    expect(items).toHaveLength(9);
     expect(items[0].getAttribute("aria-current")).toBe("step");
     expect(items[1].getAttribute("aria-current")).toBeNull();
     expect(container.textContent).toContain(DEMO_SYNTHETIC_LABEL);
@@ -209,14 +214,45 @@ describe("player behaviour", () => {
     const { container } = render(createElement(AuditDemoPlayer));
     fireEvent.error(container.querySelector("video") as HTMLVideoElement);
     expect(container.querySelector('[data-testid="demo-error"]')?.textContent).toContain("not available");
-    expect(container.querySelector('button[aria-label="Play the 60-second demo"]')).toBeNull();
+    expect(container.querySelector('button[aria-label="Play the demo"]')).toBeNull();
   });
 
   it("moves focus to the stage when the big play button starts playback", () => {
     const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
     const { container } = render(createElement(AuditDemoPlayer));
-    fireEvent.click(container.querySelector('button[aria-label="Play the 60-second demo"]') as HTMLElement);
+    fireEvent.click(container.querySelector('button[aria-label="Play the demo"]') as HTMLElement);
     expect(document.activeElement).toBe(container.querySelector('[data-testid="demo-stage"]'));
     play.mockRestore();
+  });
+});
+
+describe("F21 and the in-development chapter", () => {
+  it("badges only the in-development chapter in the rail", () => {
+    const { container } = render(createElement(AuditDemoPlayer));
+    const badges = container.querySelectorAll('[data-testid="in-development-badge"]');
+    expect(badges).toHaveLength(1);
+    expect(badges[0].textContent).toBe("In development");
+    expect(badges[0].closest("button")?.textContent).toContain("In development: connect once, see it every month");
+  });
+
+  it("states the F21 wording on /audit and /demo and never says software login", () => {
+    expect(AUDIT_FOLLOW_ON).toContain("Hand-run on your exports today; API connection and dashboard in development.");
+    expect(AUDIT_FOLLOW_ON).toContain("$2,500 a month");
+    expect(AUDIT_FOLLOW_ON).toContain("60 to 90 days");
+    expect(AUDIT_FOLLOW_ON).toContain("No audit-fee credit on the first two audits");
+    const { container } = render(createElement(DemoPage));
+    expect(container.textContent).not.toContain("software login");
+    expect(AUDIT_FOLLOW_ON).not.toContain("software login");
+    for (const f of ["src/app/demo/chapters.ts", "src/app/demo/page.tsx", "src/app/demo/video-text.ts", "src/lib/audit-offer.ts"]) {
+      expect(read(f), f).not.toContain("software login");
+    }
+  });
+
+  it("the in-development caption is exact in substance", () => {
+    const cap = DEMO_CHAPTERS[7].caption;
+    expect(cap.startsWith("In development, not yet available:")).toBe(true);
+    for (const f of ["read-only Stripe or Chargebee key", "Neon Postgres in the United States, encrypted at rest", "never joins a benchmark", "Shown on synthetic data."]) {
+      expect(cap).toContain(f);
+    }
   });
 });

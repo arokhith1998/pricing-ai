@@ -1,14 +1,14 @@
 import { AUDIT_DAYS, FOLLOW_ON_PRICE_TEXT } from "@/lib/audit-offer";
 
-// PK-119 (F20): storyboard for the 60-second audit demo. Times are seconds
+// PK-119 (F20): storyboard for the 68-second audit demo. Times are seconds
 // into pricekeel-audit-demo.mp4. Every figure shown is synthetic and the page
 // says so. ADR-006: no margin wording except the code-owned label.
 export const DEMO_VIDEO_SRC = "/demo/pricekeel-audit-demo.mp4";
 export const DEMO_POSTER_SRC = "/demo/pricekeel-audit-demo-poster.png";
-export const DEMO_DURATION = 60;
+export const DEMO_DURATION = 68;
 export const DEMO_SYNTHETIC_LABEL = "Synthetic sample data. No customer data, no real results.";
 
-export type DemoChapter = { start: number; title: string; caption: string };
+export type DemoChapter = { start: number; title: string; caption: string; inDevelopment?: boolean };
 
 export const DEMO_CHAPTERS: readonly DemoChapter[] = [
   {
@@ -49,10 +49,17 @@ export const DEMO_CHAPTERS: readonly DemoChapter[] = [
   {
     start: 48,
     title: `After the audit: ${FOLLOW_ON_PRICE_TEXT} a month`,
-    caption: `After the audit, ${FOLLOW_ON_PRICE_TEXT} a month keeps your per-customer view of revenue less cost to serve current on fresh exports. We re-measure at 60 to 90 days so you see what moved on your own numbers. A hand-run service, not a software login. No audit-fee credit on the first two audits.`,
+    caption: `After the audit, ${FOLLOW_ON_PRICE_TEXT} a month keeps your per-customer view of revenue less cost to serve current on fresh exports. We re-measure at 60 to 90 days so you see what moved on your own numbers. Hand-run on your exports today; API connection and dashboard in development. No audit-fee credit on the first two audits.`,
   },
   {
     start: 56,
+    title: "In development: connect once, see it every month",
+    inDevelopment: true,
+    caption:
+      "In development, not yet available: connect once with a read-only Stripe or Chargebee key plus your model-provider cost export. Your data stays in your own tenant, in Neon Postgres in the United States, encrypted at rest, and your cost data never joins a benchmark. A monthly dashboard shows revenue less cost to serve, per customer. Shown on synthetic data.",
+  },
+  {
+    start: 64,
     title: "Book a 20-minute call",
     caption: "Book a 20-minute call. No data, no access, no preparation.",
   },

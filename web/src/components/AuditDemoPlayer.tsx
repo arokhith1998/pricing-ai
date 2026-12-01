@@ -153,7 +153,7 @@ export default function AuditDemoPlayer() {
               toggle();
               stageRef.current?.focus();
             }}
-            aria-label="Play the 60-second demo"
+            aria-label="Play the demo"
             className="absolute inset-0 m-auto flex h-20 w-20 items-center justify-center rounded-full bg-teal text-bg hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
           >
             <svg aria-hidden width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
@@ -222,6 +222,14 @@ export default function AuditDemoPlayer() {
               >
                 <span className="pk-mono block text-muted">{formatTime(c.start)}</span>
                 <span className="block">{c.title}</span>
+                {c.inDevelopment ? (
+                  <span
+                    data-testid="in-development-badge"
+                    className="pk-micro mt-1 inline-block rounded-full border border-control px-2 py-0.5 text-fg"
+                  >
+                    In development
+                  </span>
+                ) : null}
               </button>
             </li>
           );

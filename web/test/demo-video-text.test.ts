@@ -8,7 +8,7 @@ import { marginViolations } from "./cost-basis-guard";
 
 describe("video text manifest", () => {
   it("has no ADR-006 margin violation and no em dash", () => {
-    expect(VIDEO_TEXT.length).toBeGreaterThan(35);
+    expect(VIDEO_TEXT.length).toBeGreaterThan(45);
     for (const s of VIDEO_TEXT) {
       expect(s, s).not.toContain("—");
       expect(marginViolations(s), s).toEqual([]);
@@ -23,5 +23,9 @@ describe("video text manifest", () => {
     expect(all).toContain(`${AUDIT_PRICE} fixed`);
     expect(all).toContain(`${FOLLOW_ON_PRICE_TEXT} a month`);
     expect(all).toContain("No audit-fee credit on the first two audits");
+    expect(all).not.toContain("software login");
+    for (const s of ["Coming next : In development", "In development. Not yet available.", "Shown on synthetic data", "Today"]) {
+      expect(VIDEO_TEXT).toContain(s);
+    }
   });
 });
