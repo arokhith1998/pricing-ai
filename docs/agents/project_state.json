@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-12-01T20:49:26Z",
+  "updated": "2026-12-01T20:58:57Z",
   "config": {
     "max_concurrent": 4
   },
@@ -5144,6 +5144,53 @@
         "approver": "product owner",
         "ts": "2026-12-01T20:49:25Z"
       }
+    },
+    {
+      "id": "PK-121",
+      "title": "Synthetic-data label shown once in the demo video and once on the page",
+      "agent": "web-engineer",
+      "status": "QA",
+      "dependencies": [],
+      "owns": [
+        "web/src/app/demo",
+        "web/src/components/AuditDemoPlayer.tsx",
+        "web/public/demo",
+        "web/test/audit-demo.test.ts",
+        "web/test/demo-video-text.test.ts"
+      ],
+      "branch": "agent/web-engineer/PK-121",
+      "worktree": ".claude/worktrees/PK-121",
+      "acceptance": [
+        "the label appears once on /demo above the player and once in the video (opening scene); the in-development dashboard keeps 'Shown on synthetic data'"
+      ],
+      "tests": {
+        "required": [],
+        "ci_run": null
+      },
+      "pr": 105,
+      "review": {
+        "verdict": "approve",
+        "by": "code-reviewer",
+        "notes": "risk logged: mid-video frames unlabelled; page pill and opening scene carry it",
+        "ts": "2026-12-01T20:58:57Z"
+      },
+      "blocked_by": null,
+      "created": "2026-12-01T20:53:32Z",
+      "updated": "2026-12-01T20:58:57Z",
+      "notes": [
+        {
+          "ts": "2026-12-01T20:53:35Z",
+          "note": "claimed 5 path(s)"
+        },
+        {
+          "ts": "2026-12-01T20:58:18Z",
+          "note": "PR #105"
+        },
+        {
+          "ts": "2026-12-01T20:58:57Z",
+          "note": "review approve"
+        }
+      ]
     }
   ]
 }

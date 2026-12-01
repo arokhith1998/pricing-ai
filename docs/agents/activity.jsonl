@@ -550,3 +550,9 @@
 {"ts": "2026-12-01T20:48:55Z", "event": "status", "task": "PK-120", "agent": "web-engineer", "detail": "QA -> APPROVED: CI run 46741413517"}
 {"ts": "2026-12-01T20:49:25Z", "event": "status", "task": "PK-120", "agent": "web-engineer", "detail": "APPROVED -> MERGED: merged as 197e414, human-approved by product owner"}
 {"ts": "2026-12-01T20:49:26Z", "event": "status", "task": "PK-120", "agent": "web-engineer", "detail": "MERGED -> DONE"}
+{"ts": "2026-12-01T20:53:32Z", "event": "add", "task": "PK-121", "agent": "web-engineer", "detail": "Synthetic-data label shown once in the demo video and once on the page"}
+{"ts": "2026-12-01T20:53:33Z", "event": "status", "task": "PK-121", "agent": "web-engineer", "detail": "BACKLOG -> READY"}
+{"ts": "2026-12-01T20:53:35Z", "event": "status", "task": "PK-121", "agent": "web-engineer", "detail": "READY -> ASSIGNED: claimed 5 path(s)"}
+{"ts": "2026-12-01T20:53:36Z", "event": "status", "task": "PK-121", "agent": "web-engineer", "detail": "ASSIGNED -> IN_PROGRESS"}
+{"ts": "2026-12-01T20:58:18Z", "event": "status", "task": "PK-121", "agent": "web-engineer", "detail": "IN_PROGRESS -> REVIEW: PR #105"}
+{"ts": "2026-12-01T20:58:57Z", "event": "status", "task": "PK-121", "agent": "web-engineer", "detail": "REVIEW -> QA: review approve"}
