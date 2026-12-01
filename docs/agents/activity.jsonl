@@ -521,3 +521,5 @@
 {"ts": "2026-12-01T19:44:14Z", "event": "status", "task": "PK-97", "agent": "customer-success", "detail": "REWORK_REQUIRED -> IN_PROGRESS"}
 {"ts": "2026-12-01T19:52:29Z", "event": "status", "task": "PK-97", "agent": "customer-success", "detail": "IN_PROGRESS -> REVIEW: PR #102"}
 {"ts": "2026-12-01T19:57:12Z", "event": "status", "task": "PK-97", "agent": "customer-success", "detail": "REVIEW -> REWORK_REQUIRED: review rejected: re-review 70ee685: decl gate missing on allocation (A), pool split across unequal periods (B), 15-digit rank criteria (C), array-shape evaluation (D), checks blind to misclassification (E), sens_pct 100% (F)"}
+{"ts": "2026-12-01T19:58:46Z", "event": "add", "task": "PK-118", "agent": "data-engineer", "detail": "Build the audit workbook from the PK-97 spec and verify it against the PK-99 planted answer key"}
+{"ts": "2026-12-01T19:58:46Z", "event": "status", "task": "PK-97", "agent": "customer-success", "detail": "REWORK_REQUIRED -> IN_PROGRESS"}
