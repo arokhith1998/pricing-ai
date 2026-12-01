@@ -124,7 +124,7 @@ describe("/audit", () => {
     // PK-119: one quiet text link to /demo sits under the headline; the booking button is still the only button.
     const links = [...container.querySelectorAll("main a")];
     expect(links.map((a) => a.getAttribute("href"))).toEqual(["/demo", BOOKING_URL]);
-    expect(links[0].textContent).toBe("Watch the 60-second demo");
+    expect(links[0].textContent).toBe("Watch the demo");
     expect(links[1].textContent).toBe(BOOKING_LABEL);
   });
 

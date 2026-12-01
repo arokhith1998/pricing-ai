@@ -5,13 +5,13 @@ import { AUDIT_DAYS, AUDIT_PRICE, FOLLOW_ON_PRICE_TEXT } from "@/lib/audit-offer
 import { BOOKING_LABEL, BOOKING_URL } from "@/lib/site-nav";
 import { DEMO_CHAPTERS, DEMO_SYNTHETIC_LABEL } from "./chapters";
 
-// PK-119 (F20): a 60-second recorded walkthrough of the audit and the follow-on
+// PK-119 (F20): a recorded walkthrough of the audit and the follow-on
 // subscription. Every figure is synthetic and the page says so, always visible.
 export const dynamic = "force-static";
 export const metadata = pageMetadata({
   title: "See how the audit works",
   description:
-    "A 60-second walkthrough of the 14-day pricing audit and the follow-on subscription, on synthetic sample data.",
+    "A short walkthrough of the 14-day pricing audit and the follow-on subscription, on synthetic sample data.",
   path: "/demo",
 });
 
@@ -22,7 +22,7 @@ const AUDIT_BLOCK = {
 };
 const SUBSCRIPTION_BLOCK = {
   title: `After the audit, ${FOLLOW_ON_PRICE_TEXT} a month`,
-  body: "We keep your per-customer view of revenue less cost to serve current on fresh exports, and re-measure at 60 to 90 days so you see what moved on your own numbers. It is a hand-run service, not a software login. There is no audit-fee credit on the first two audits, and we promise no outcome.",
+  body: "We keep your per-customer view of revenue less cost to serve current on fresh exports, and re-measure at 60 to 90 days so you see what moved on your own numbers. It is hand-run on your exports today; API connection and dashboard in development. There is no audit-fee credit on the first two audits, and we promise no outcome.",
 };
 
 export default function DemoPage() {

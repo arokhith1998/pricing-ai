@@ -36,7 +36,7 @@ export default function Landing() {
             See the 14-day audit
           </Button>
           <Button href="/demo" variant="quiet">
-            Watch the 60-second demo
+            Watch the demo
           </Button>
         </div>
       </Section>
