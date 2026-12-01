@@ -7,7 +7,7 @@
 Objective: Stand up the multi-agent engineering org and prove it on a real task
 Sprint: 2026-08-29 agent-org phase 1
 Active work: 0/4
-Updated: 2026-12-01T20:58:57Z
+Updated: 2026-12-01T21:00:29Z
 
 ## REVIEW
 - **PK-17** Publish a platform census of target accounts  (market-sizing-analyst, PR #62)
@@ -22,10 +22,6 @@ Updated: 2026-12-01T20:58:57Z
   - owns: docs/legal/one-page-mutual-nda-data-addendum.md
 - **PK-89** Hotfix: add stripe and chargebee to the web SOURCE_SYSTEMS union so main's web CI is green  (web-engineer, PR #92)
   - owns: web/src/lib/salesforce-adapter.ts
-
-## QA
-- **PK-121** Synthetic-data label shown once in the demo video and once on the page  (web-engineer, PR #105)
-  - owns: web/src/app/demo, web/src/components/AuditDemoPlayer.tsx, web/public/demo, web/test/audit-demo.test.ts, web/test/demo-video-text.test.ts
 
 ## READY
 - **PK-114** Contact page and pricing footers follow the two sheet tabs: audit-first wording, band only on deal-guidance tiers  (web-engineer, deps PK-112,PK-113)
@@ -176,6 +172,7 @@ Updated: 2026-12-01T20:58:57Z
 - **PK-119** Immersive audit demo on the site: 60-second Figma recording with chapter player, audit plus follow-on subscription (F20)  (web-engineer, PR #103)
 - **PK-12** Close the PK-9 review nits: competitor-watch Terms anchor, stale checklist line, seed-deck credential  (web-engineer, PR #85, deps PK-9)
 - **PK-120** Demo gains the in-development API connection and dashboard scene; 68-second video; F21 follow-on wording  (web-engineer, PR #104)
+- **PK-121** Synthetic-data label shown once in the demo video and once on the page  (web-engineer, PR #105)
 - **PK-14** Close the asserted-not-computed claims found by the PK-11 audit  (web-engineer, PR #81, deps PK-11)
 - **PK-15** Win model: constrain P(win) to be non-decreasing in discount so guidance never says a smaller discount wins more  (ai-engineer, PR #68)
 - **PK-23** Add source, provenance and contract-structure fields to the canonical deal  (data-engineer, PR #73)

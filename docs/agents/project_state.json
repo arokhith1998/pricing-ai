@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-12-01T20:58:57Z",
+  "updated": "2026-12-01T21:00:29Z",
   "config": {
     "max_concurrent": 4
   },
@@ -5149,15 +5149,9 @@
       "id": "PK-121",
       "title": "Synthetic-data label shown once in the demo video and once on the page",
       "agent": "web-engineer",
-      "status": "QA",
+      "status": "DONE",
       "dependencies": [],
-      "owns": [
-        "web/src/app/demo",
-        "web/src/components/AuditDemoPlayer.tsx",
-        "web/public/demo",
-        "web/test/audit-demo.test.ts",
-        "web/test/demo-video-text.test.ts"
-      ],
+      "owns": [],
       "branch": "agent/web-engineer/PK-121",
       "worktree": ".claude/worktrees/PK-121",
       "acceptance": [
@@ -5165,7 +5159,7 @@
       ],
       "tests": {
         "required": [],
-        "ci_run": null
+        "ci_run": "46743660725"
       },
       "pr": 105,
       "review": {
@@ -5176,7 +5170,7 @@
       },
       "blocked_by": null,
       "created": "2026-12-01T20:53:32Z",
-      "updated": "2026-12-01T20:58:57Z",
+      "updated": "2026-12-01T21:00:29Z",
       "notes": [
         {
           "ts": "2026-12-01T20:53:35Z",
@@ -5189,8 +5183,22 @@
         {
           "ts": "2026-12-01T20:58:57Z",
           "note": "review approve"
+        },
+        {
+          "ts": "2026-12-01T21:00:23Z",
+          "note": "CI run 46743660725"
+        },
+        {
+          "ts": "2026-12-01T21:00:28Z",
+          "note": "merged as b94b6ad, human-approved by product owner"
         }
-      ]
+      ],
+      "merge_commit": "b94b6ad",
+      "human_approval": {
+        "approved": true,
+        "approver": "product owner",
+        "ts": "2026-12-01T21:00:28Z"
+      }
     }
   ]
 }
