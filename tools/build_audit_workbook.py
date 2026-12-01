@@ -482,11 +482,14 @@ def alloc_cols(fx: Fixes, sfx: str, rule_rng: str, conf_rng: str, shared: bool =
         Col(n("al_driver_sum"), f"SUMIFS({n('al_driver_used')},al_pool_ix,@al_pool_ix,al_month,@al_month)"),
     ]
     if fx.c:
-        raw = (f'IF(@{n("al_driver_sum")}=0,0,ROUND(ROUND(@al_pool_total*100,0)*@{n("al_driver_used")}'
-               f'/@{n("al_driver_sum")},8))')
-        rem = f'ROUND(@{n("al_raw_cents")}-@{n("al_floor_cents")},8)'
-        rank = (f'SUMPRODUCT((al_pool_ix=@al_pool_ix)*(al_month=@al_month)*(({n("al_rem")}>@{n("al_rem")})'
-                f'+({n("al_rem")}=@{n("al_rem")})*(al_acct_sort<@al_acct_sort)))+1')
+        # No number-to-text criteria. Ranks compare the numbers directly with a tolerance for float
+        # noise (the remainder of a large raw value carries error of about raw * 1e-16).
+        raw = (f'IF(@{n("al_driver_sum")}=0,0,ROUND(@al_pool_total*100,0)*@{n("al_driver_used")}'
+               f'/@{n("al_driver_sum")})')
+        rem = f'@{n("al_raw_cents")}-@{n("al_floor_cents")}'
+        eps = f'(0.000000001+0.000000000000001*ROUND(@al_pool_total*100,0))'
+        rank = (f'SUMPRODUCT((al_pool_ix=@al_pool_ix)*(al_month=@al_month)*((({n("al_rem")}-@{n("al_rem")})>{eps})'
+                f'+(ABS({n("al_rem")}-@{n("al_rem")})<={eps})*(al_acct_sort<@al_acct_sort)))+1')
     else:   # the spec's original number-to-text criteria
         raw = (f'IF(@{n("al_driver_sum")}=0,0,ROUND(@al_pool_total*100,0)*@{n("al_driver_used")}/@{n("al_driver_sum")})')
         rem = f'@{n("al_raw_cents")}-@{n("al_floor_cents")}'
@@ -508,13 +511,9 @@ def alloc_cols(fx: Fixes, sfx: str, rule_rng: str, conf_rng: str, shared: bool =
 
 def account_cols(fx: Fixes, nstruct: int):
     if fx.c:
-        cost_key = Col("ac_cost_pm_key", "ROUND(@ac_cost_pm,6)")
-        rev_key = Col("ac_rev_pm_key", "ROUND(@ac_rev_pm,6)")
-        cost_rank = 'IF(@ac_periods=0,"",SUMPRODUCT((ac_periods>0)*(ac_cost_pm_key>@ac_cost_pm_key))+1)'
-        rev_rank = 'IF(@ac_periods=0,"",SUMPRODUCT((ac_periods>0)*(ac_rev_pm_key>@ac_rev_pm_key))+1)'
+        cost_rank = 'IF(@ac_periods=0,"",SUMPRODUCT((ac_periods>0)*((ac_cost_pm-@ac_cost_pm)>0.000001))+1)'
+        rev_rank = 'IF(@ac_periods=0,"",SUMPRODUCT((ac_periods>0)*((ac_rev_pm-@ac_rev_pm)>0.000001))+1)'
     else:
-        cost_key = Col("ac_cost_pm_key", "@ac_cost_pm")
-        rev_key = Col("ac_rev_pm_key", "@ac_rev_pm")
         cost_rank = 'IF(@ac_periods=0,"",COUNTIFS(ac_cost_pm,">"&@ac_cost_pm,ac_periods,">0")+1)'
         rev_rank = 'IF(@ac_periods=0,"",COUNTIFS(ac_rev_pm,">"&@ac_rev_pm,ac_periods,">0")+1)'
     sel = "bp_acct_ix,@ac_ix"
@@ -555,7 +554,6 @@ def account_cols(fx: Fixes, nstruct: int):
                             'AND(@ac_result_alt<>"",SIGN(@ac_result)<>SIGN(@ac_result_alt)))'),
         Col("ac_cost_pm", "IF(@ac_months>0,@ac_attributed_cost/@ac_months,0)", fmt=MONEY_FMT),
         Col("ac_rev_pm", "IF(@ac_months>0,@ac_revenue/@ac_months,0)", fmt=MONEY_FMT),
-        cost_key, rev_key,
         Col("ac_cost_rank", cost_rank),
         Col("ac_revenue_rank", rev_rank),
         Col("ac_decile", 'IF(@ac_periods=0,"",MIN(10,ROUNDUP(10*@ac_cost_rank/book_scored,0)))'),

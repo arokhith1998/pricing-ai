@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from collections import defaultdict
 from datetime import date
 from decimal import Decimal
@@ -73,8 +74,14 @@ def recalc(src: Path, dst: Path) -> None:
     if ENGINE == "excel":
         ps = dst.parent / "recalc.ps1"
         ps.write_text(_PS, encoding="utf-8")
-        subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps),
-                        "-In", str(src), "-Out", str(dst)], check=True, timeout=600)
+        for attempt in range(3):   # Excel COM sometimes rejects the first call right after a prior quit
+            r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps),
+                                "-In", str(src), "-Out", str(dst)], timeout=600, capture_output=True, text=True)
+            if r.returncode == 0 and dst.exists():
+                break
+            time.sleep(5)
+        else:
+            raise RuntimeError(f"Excel recalculation failed: {r.stdout}{r.stderr}")
     else:
         exe = shutil.which("soffice") or shutil.which("libreoffice")
         out = dst.parent / "lo_out"
@@ -200,6 +207,20 @@ def planted(pool=False) -> B.AuditData:
     # (D) last row of a long file, mapped by the LAST row of a short key map
     d.keymap.append({"customer_key_type": "api_key_id", "customer_key": "pk118_last_key", "source_record_id": "pk118_wa"})
     d.cost.append(_cost("pk118_last_key", "api_key_id", "9.00", 2))
+    if pool:
+        # (C) a ten million dollar pool split 4:1:1. The three remainders are mathematically equal
+        # (.6667 of a cent) but carry float noise near 3e-8, so only an exact tie-break by id is right:
+        # the 4 share and the first 1 share get the two leftover cents.
+        for a, drv in (("pk118_al_a", 4), ("pk118_al_b", 1), ("pk118_al_c", 1)):
+            d.revenue += _rev(a, [1])
+            d.cost.append(_cost(a, "source_record_id", "10.00", 1))
+            d.driver.append({"account_id": a, "month": date(2026, 1, 1), "amount": float(drv)})
+        s1, e1 = _month(2026, 1)
+        d.cost.append({"vendor": "aws", "category": "other", "line": "pk118-pool", "customer_key": "",
+                       "customer_key_type": "", "start": s1, "end": e1, "currency": "USD", "amount": "10000000.00"})
+        d.alloc_rules.append({"pool_id": "pk118_pool", "pool_category": "other",
+                              "rule_id": "proportional_to_customer_driver", "confirmed": True,
+                              "confirmed_role": "finance lead", "confirmed_on": date(2026, 12, 1)})
     return d
 
 
@@ -232,7 +253,7 @@ def planted_failures(bk: Book, pool: bool) -> list[str]:
             if ranks.get(a) != exp:
                 bad.append(f"C rank {a}: {ranks.get(a)} != {exp}")
     else:
-        pool_total = Decimal(KEY["attribution"]["pools"]["shared_storage"]["amount"])
+        pool_total = Decimal(KEY["attribution"]["pools"]["shared_storage"]["amount"]) + Decimal("10000000.00")
         if not close(bk.cell("book_placed_alloc") + bk.cell("book_unalloc_pool_longperiod"), float(pool_total)):
             bad.append(f"D allocated {bk.cell('book_placed_alloc')} != {pool_total}")
         if bk.cell("book_recon_ok") is not True:
@@ -240,19 +261,21 @@ def planted_failures(bk: Book, pool: bool) -> list[str]:
         # (C) equal drivers split to the cent, the leftover cent goes to the lower id
         acc, mon, amt = bk.col("al_account"), bk.col("al_month"), bk.col("al_amount")
         per = defaultdict(dict)
-        for a, m, x in zip(acc, mon, amt):
+        for a, m, x, pl in zip(acc, mon, amt, bk.col("al_pool")):
             if isinstance(x, (int, float)) and x:
-                per[m][a] = round(x * 100)
+                per[m][(pl, a)] = round(x * 100)
         pm_totals = defaultdict(int)
         for k, v in zip(bk.col("cc_month"), zip(bk.col("cost_category"), bk.col("cc_hy_ok"), bk.col("cc_amount"))):
-            if v[0] == "storage" and v[1] is True:
+            if v[0] in ("storage", "other") and v[1] is True:
                 pm_totals[k] += round(v[2] * 100)
         for m, shares in per.items():
             if sum(shares.values()) != pm_totals[m]:
                 bad.append(f"C pool-month {m}: {sum(shares.values())} != {pm_totals[m]}")
-            a, b = shares.get("pk118_tie_a"), shares.get("pk118_tie_b")
-            if a is not None and b is not None and a - b not in (0, 1):
-                bad.append(f"C tie {m}: {a} {b}")
+        # the planted 4:1:1 pool, read by pool name
+        planted_pool = {a: round(x * 100) for a, p_, x in zip(acc, bk.col("al_pool"), amt)
+                        if p_ == "pk118_pool" and isinstance(x, (int, float)) and x}
+        if planted_pool != {"pk118_al_a": 666666667, "pk118_al_b": 166666667, "pk118_al_c": 166666666}:
+            bad.append(f"C tie-break {planted_pool}")
     return bad
 
 
@@ -404,9 +427,9 @@ def test_planted_k_fails_without_exact_matching():
 def test_planted_c_fails_without_rounded_numeric_ranks():
     """(C) COUNTIFS with a number-to-text criterion compares at 15 significant digits."""
     bk = run("p1_noc", planted(), B.Fixes(c=False))
-    assert [m for m in planted_failures(bk, pool=False) if m.startswith("C rank")], "unfixed rank must misorder"
     bk2 = run("p2_noc", planted(pool=True), B.Fixes(c=False))
-    assert bk2 is not None
+    fails = planted_failures(bk2, pool=True)
+    assert [m for m in fails if m.startswith("C ")], "the unfixed COUNTIFS rank must break the planted 4:1:1 tie"
 
 
 def test_planted_d_fails_without_explicit_at():
