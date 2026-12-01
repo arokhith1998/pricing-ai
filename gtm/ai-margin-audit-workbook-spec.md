@@ -1131,7 +1131,10 @@ reprice_change_s   = ac_reprice_s - ac_revenue_today
 
 - The headline equals the spreadsheet, computed two ways (`chk_headline`, and the PivotTable on `Inputs_*`).
 - `book_recon_ok`, `chk_revenue`, `chk_cost` and `chk_keymap` are TRUE, and each stated-total check that
-  applies is TRUE or its gap is explained.
+  applies is TRUE or its gap is explained. Exception: when `decl_received` is FALSE, `chk_keymap_dest`
+  fails by design and the readout is the refusal branch, so `chk_keymap` is not required for that send.
+  (`ck_acct` takes the first map match without `map_valid`; an invalid map already fails
+  `chk_keymap_total`.)
 - If `decl_received` is FALSE the readout is the refusal branch of the template, with no account-level
   figure.
 - The five F-01 test rows pass in the sheet before the first audit.
