@@ -316,7 +316,7 @@ list below is the rule and the generated workbook is the reference.
    account order. Limit: remainders closer than that band are treated as tied (driver sum above about 1e9).
 2. **Same-row references inside array expressions (D).** An array expression over ranges of different lengths
    (key map, pool table, account list against the cost or period table) must reduce every same-row reference
-   with an explicit `@`, written `_xlfn.SINGLE(name)` in the file. A bare named range pairs element `i` of one
+   with an explicit `@`. The stored form of `@` is `_xlfn.SINGLE(name)`, which LibreOffice reads as `#NAME?`, so the generated workbook writes the same single-row reduction as `INDEX(name, ROW() - 1)` (every range starts in row 2 and is row-aligned); the script writes true `@` only with `--excel-at` (Excel only, tested in Excel). A bare named range pairs element `i` of one
    column with element `i` of the other. Every filled-down formula in the generated workbook uses `@`; the
    array formulas are single-cell array formulas. A table used in `MATCH(1, ...)` needs at least two rows
    (a one-row result is a scalar and `MATCH` rejects it), so the generator never sizes `KeyMap`,
