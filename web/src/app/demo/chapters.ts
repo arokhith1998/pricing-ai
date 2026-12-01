@@ -30,7 +30,7 @@ export const DEMO_CHAPTERS: readonly DemoChapter[] = [
     start: 22,
     title: "Customer health table",
     caption:
-      "Eleven accounts. MA-01 and MA-02 cost more to serve than they pay in all 12 months. MA-04 sits near break-even.",
+      "Five of the 31 accounts shown. MA-01 and MA-02 cost more to serve than they pay in all 12 months. MA-04 sits near break-even.",
   },
   {
     start: 32,
