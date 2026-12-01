@@ -7,7 +7,7 @@
 Objective: Stand up the multi-agent engineering org and prove it on a real task
 Sprint: 2026-08-29 agent-org phase 1
 Active work: 0/4
-Updated: 2026-12-01T20:19:24Z
+Updated: 2026-12-01T20:19:44Z
 
 ## REVIEW
 - **PK-119** Immersive audit demo on the site: 60-second Figma recording with chapter player, audit plus follow-on subscription (F20)  (web-engineer, PR #103)
@@ -25,7 +25,7 @@ Updated: 2026-12-01T20:19:24Z
 - **PK-89** Hotfix: add stripe and chargebee to the web SOURCE_SYSTEMS union so main's web CI is green  (web-engineer, PR #92)
   - owns: web/src/lib/salesforce-adapter.ts
 
-## QA
+## APPROVED
 - **PK-97** Write the audit delivery template and the workbook spec mapped to the method log  (customer-success, PR #102)
   - owns: gtm/ai-margin-audit-delivery-template.md, gtm/ai-margin-audit-workbook-spec.md
 

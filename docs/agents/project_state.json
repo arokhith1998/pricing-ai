@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-12-01T20:19:24Z",
+  "updated": "2026-12-01T20:19:44Z",
   "config": {
     "max_concurrent": 4
   },
@@ -4041,7 +4041,7 @@
       "id": "PK-97",
       "title": "Write the audit delivery template and the workbook spec mapped to the method log",
       "agent": "customer-success",
-      "status": "QA",
+      "status": "APPROVED",
       "dependencies": [],
       "owns": [
         "gtm/ai-margin-audit-delivery-template.md",
@@ -4057,7 +4057,7 @@
       ],
       "tests": {
         "required": [],
-        "ci_run": null
+        "ci_run": "46735061001"
       },
       "pr": 102,
       "review": {
@@ -4068,7 +4068,7 @@
       },
       "blocked_by": null,
       "created": "2026-11-10T23:09:25Z",
-      "updated": "2026-12-01T20:12:20Z",
+      "updated": "2026-12-01T20:19:44Z",
       "notes": [
         {
           "ts": "2026-12-01T19:19:13Z",
@@ -4105,6 +4105,10 @@
         {
           "ts": "2026-12-01T20:12:20Z",
           "note": "review approve-with-nits"
+        },
+        {
+          "ts": "2026-12-01T20:19:44Z",
+          "note": "CI run 46735061001"
         }
       ]
     },
