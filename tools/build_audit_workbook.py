@@ -76,7 +76,7 @@ class AuditData:
     recon: dict = field(default_factory=dict)
     declaration: dict = field(default_factory=dict)
     params: dict = field(default_factory=dict)
-    pilot: dict = field(default_factory=dict)               # account -> pilot class
+    pilot: list[dict] = field(default_factory=list)         # {account_id, period_start, class}: pilot | recurring
     driver_unit: str = ""
 
 
@@ -98,7 +98,8 @@ def _n(text: str):
 
 
 def load_synthetic_export(folder: Path, billing: str = "billing-cost-plus.csv",
-                          cost: str = "cost.csv", plan: str = "standard") -> AuditData:
+                          cost: str = "cost.csv", plan: str = "standard",
+                          declaration: dict | None = None) -> AuditData:
     """Map the PK-99 synthetic export onto the workbook inputs. The billing grain
     has one row per period, so every row is a recurring line on one plan."""
     folder = Path(folder)
@@ -128,7 +129,9 @@ def load_synthetic_export(folder: Path, billing: str = "billing-cost-plus.csv",
             data.keymap.append({"customer_key_type": r["customer_key_type"],
                                 "customer_key": r["customer_key"],
                                 "source_record_id": r["source_record_id"]})
-    data.declaration = {"received": True, "date": date(2026, 12, 1), "role": "finance lead"}
+    # No declaration is invented here. The upload declaration is the customer's written statement
+    # (ADR-007); without it decl_received stays FALSE and the workbook takes the refusal branch.
+    data.declaration = dict(declaration or {})
     return data
 
 
@@ -188,7 +191,9 @@ class Registry:
                 return name              # the unfixed spec construction
             if self.at:
                 return f"_xlfn.SINGLE({name})"      # the Excel @ operator as stored in the file
-            return f"INDEX({name},ROW()-1)"         # same meaning, one row, runs in Excel and LibreOffice
+            # same meaning as @: the cell of this column in the formula's own row, anchored to the first row
+            # of the range so it holds wherever the range starts. Runs in Excel and LibreOffice.
+            return f"INDEX({name},ROW()-ROW(INDEX({name},1))+1)"
         def run(m: re.Match) -> str:
             sheet, letter, r1, _ = self.addr[m.group(1)]
             return f"${letter}${r1}:{letter}{row}"
@@ -201,6 +206,15 @@ class Registry:
 # --------------------------------------------------------------------------
 # the workbook definition
 # --------------------------------------------------------------------------
+
+def _codekey(start: int) -> str:
+    """Engine-independent sort key: seven characters of the account code from `start`, each by its
+    codepoint (ASCII assumed, 7 bits each), as one number. A code shorter than the window counts 0
+    for the missing characters, so a prefix sorts first, as Python's str ordering does."""
+    pos = ";".join(str(start + i) for i in range(7))
+    wts = ";".join(str(7 - 1 - i) for i in range(7))
+    return (f'SUMPRODUCT(IFERROR(UNICODE(MID(@rev_account_id,{{{pos}}},1)),0)*128^{{{wts}}})')
+
 
 def _first(fx: Fixes, rng: str, val: str) -> str:
     return f"MATCH(TRUE,EXACT({rng},{val}),0)" if fx.k else f"MATCH({val},{rng},0)"
@@ -231,6 +245,7 @@ def definition(fx: Fixes, nrev: int, ncost: int, nper: int, nacc: int, npool: in
         Col("drv_account_id"), Col("drv_month", fmt=DATE_FMT), Col("drv_amount")]))
     S.append(("Inputs_Customers", None, [
         Col("cust_account_id"), Col("cust_pilot_ended"), Col("cust_pilot_converted")]))
+    S.append(("Inputs_Pilot", None, [Col("pilot_account_id"), Col("pilot_period_start", fmt=DATE_FMT), Col("pilot_class")]))
     S.append(("Inputs_Structure", None, [
         Col("st_name"), Col("st_platform_fee"), Col("st_allowance"), Col("st_overage_rate"),
         Col("st_commit"), Col("st_cap")]))
@@ -255,8 +270,11 @@ def definition(fx: Fixes, nrev: int, ncost: int, nper: int, nacc: int, npool: in
         Col("rv_acct_ix", f'IF(@rev_account_id="",0,IFERROR({_first(fx, "rev_account_id", "@rev_account_id")},0))', arr=True),
         Col("rv_acct_first", "AND(@rv_acct_ix>0,@rv_acct_ix=@rv_row)"),
         Col("rv_acct_seq", 'IF(@rv_acct_first,COUNTIF({run:rv_acct_first},TRUE),"")'),
-        Col("rv_acct_sort", 'IF(@rv_acct_first,SUMPRODUCT(rv_acct_first*((rev_account_id<@rev_account_id)'
-                            '+(rev_account_id=@rev_account_id)*(rv_acct_ix<@rv_acct_ix)))+1,"")'),
+        Col("rv_k1", _codekey(1), arr=True),
+        Col("rv_k2", _codekey(8), arr=True),
+        Col("rv_k3", _codekey(15), arr=True),
+        Col("rv_acct_sort", 'IF(@rv_acct_first,SUMPRODUCT(rv_acct_first*((rv_k1<@rv_k1)+(rv_k1=@rv_k1)*((rv_k2<@rv_k2)'
+                            '+(rv_k2=@rv_k2)*((rv_k3<@rv_k3)+(rv_k3=@rv_k3)*(rv_acct_ix<@rv_acct_ix)))))+1,"")'),
         Col("rv_plan_ix", f'IF(@rev_plan="",0,IFERROR({_first(fx, "rev_plan", "@rev_plan")},0))', arr=True),
         Col("rv_plan_first", "AND(@rv_plan_ix>0,@rv_plan_ix=@rv_row)"),
         Col("rv_plan_seq", 'IF(@rv_plan_first,COUNTIF({run:rv_plan_first},TRUE),"")'),
@@ -315,6 +333,7 @@ def definition(fx: Fixes, nrev: int, ncost: int, nper: int, nacc: int, npool: in
         Col("cc_cur", "UPPER(@cost_currency)"),
         Col("cc_month", "IFERROR(DATE(YEAR(@cost_start),MONTH(@cost_start),1),0)", fmt=DATE_FMT),
         Col("cc_one_month", "IFERROR(DATE(YEAR(@cost_end),MONTH(@cost_end),1)=@cc_month,FALSE)"),
+        Col("cc_in_period", 'COUNTIFS(bp_start,"<="&@cost_start,bp_end,">="&@cost_end)>0'),
         Col("cc_idkey", '@cost_vendor&"|"&@cost_category&"|"&@cost_line&"|"&@customer_key&"|"&@customer_key_type'
                         '&"|"&@cost_start&"|"&@cost_end&"|"&@cc_cur'),
         Col("cc_rowkey", '@cc_idkey&"|"&TEXT(@cc_amount,"0.0000000000")'),
@@ -348,7 +367,8 @@ def definition(fx: Fixes, nrev: int, ncost: int, nper: int, nacc: int, npool: in
                        'IF(@cc_acct_ix=0,"ok",IF(@cc_period_id=0,'
                        'IF(COUNTIFS(bp_acct_ix,@cc_acct_ix,bp_start,"<="&@cost_end,bp_end,">="&@cost_start,bp_pre_ok,TRUE)>0,'
                        '"cost_straddles_periods","cost_outside_billing_periods"),'
-                       'IF(INDEX(bp_pre_ok,@cc_period_id),"ok","cost_outside_billing_periods"))))))'),
+                       'IF(INDEX(bp_pre_ok,@cc_period_id),"ok",IF(INDEX(bp_pre_flag,@cc_period_id)="period_currency_mismatch",'
+                       '"period_currency_mismatch","cost_outside_billing_periods")))))))'),
         Col("cc_attribution", 'IF(@cc_acct_ix>0,"direct",IF(AND(@cc_pool_ix>0,@cc_one_month,'
                               'SUMIFS(al_driver_used,al_pool_ix,@cc_pool_ix,al_month,@cc_month)>0),"allocated","not_attributable"))'),
         Col("cc_class", 'IF(@cc_hy_flag<>"ok","hygiene_excluded",IF(@cc_flag<>"ok","excluded",'
@@ -404,7 +424,7 @@ def definition(fx: Fixes, nrev: int, ncost: int, nper: int, nacc: int, npool: in
         Col("bp_revenue", f'SUMIFS(rev_invoiced_amount,{rsel},rev_line_type,"<>one_time",rev_line_type,"<>setup")', fmt=MONEY_FMT),
         Col("bp_one_time", f'SUMIFS(rev_invoiced_amount,{rsel},rev_line_type,"one_time")'
                            f'+SUMIFS(rev_invoiced_amount,{rsel},rev_line_type,"setup")', fmt=MONEY_FMT),
-        Col("bp_pilot", const="unclassified"),
+        Col("bp_pilot", 'IFERROR(INDEX(pilot_class,MATCH(1,EXACT(pilot_account_id,@@bp_account)*(pilot_period_start=@@bp_start),0)),"unclassified")', arr=True),
         Col("bp_cdrv", "SUMPRODUCT(EXACT(drv_account_id,@bp_account)*(drv_month=@bp_month)*drv_amount)"),
         Col("bp_pre_flag", 'IF(OR(@bp_overlap_n>1,@bp_same_conflict),"period_billing_conflict",'
                            'IF(@bp_inv_blank,"revenue_blank",IF(@bp_invalid,"invalid_money_value",'
@@ -656,8 +676,8 @@ def book_cells(nstruct: int):
     cells = [
         C("label_declared_cost", f'"{LABEL_DECLARED_COST}"'),
         C("book_currency", 'IF(COUNTIF(cur_count,MAX(cur_count))>1,"currency_tie",INDEX(cur_code,MATCH(MAX(cur_count),cur_count,0)))'),
-        C("cost_cov_start", "MINIFS(cost_start,cc_hy_ok,TRUE)", DATE_FMT),
-        C("cost_cov_end", "MAXIFS(cost_end,cc_hy_ok,TRUE)", DATE_FMT),
+        C("cost_cov_start", "MINIFS(cost_start,cc_hy_ok,TRUE,cc_in_period,TRUE)", DATE_FMT),
+        C("cost_cov_end", "MAXIFS(cost_end,cc_hy_ok,TRUE,cc_in_period,TRUE)", DATE_FMT),
         C("win_start", "MINIFS(bp_start,bp_aligned,TRUE)", DATE_FMT),
         C("win_end", "MAXIFS(bp_end,bp_aligned,TRUE)", DATE_FMT),
         C("recent_start", "EDATE(DATE(YEAR(win_end),MONTH(win_end),1),-2)", DATE_FMT),
@@ -673,7 +693,7 @@ def book_cells(nstruct: int):
         C("book_unalloc_cost", 'SUMIFS(cc_amount,cc_class,"unallocated",cc_cur,book_currency)+book_unalloc_pool_longperiod', MONEY_FMT),
         C("book_excluded_cost", 'SUMIFS(cc_amount,cc_class,"excluded",cc_hy_ok,TRUE,cc_cur,book_currency)', MONEY_FMT),
         C("book_recon_gap", "book_valid_cost-(book_placed_direct+book_placed_alloc+book_unalloc_cost+book_excluded_cost)", MONEY_FMT),
-        C("book_recon_ok", 'ABS(ROUND(book_recon_gap,6))<=0.005*COUNTIFS(al_rank,1,al_pool_total,">0")'),
+        C("book_recon_ok", "ROUND(book_recon_gap,2)=0"),
         C("book_unalloc_share", 'IF(book_valid_cost=0,"",book_unalloc_cost/book_valid_cost)'),
         C("book_alloc_share", 'IF(book_valid_cost=0,"",book_placed_alloc/book_valid_cost)'),
         C("book_attr_coverage", 'IF(book_valid_cost=0,"",(book_placed_direct+book_placed_alloc)/book_valid_cost)'),
@@ -706,14 +726,15 @@ def book_cells(nstruct: int):
         C("last3_share", 'IFERROR(SUMIFS(st_storage,st_complete_idx,">"&(st_n-3))/SUMIFS(st_total,st_complete_idx,">"&(st_n-3)),"")'),
         C("storage_shift", 'IF(st_n>=6,last3_share-first3_share,"insufficient_data")'),
         C("uncategorized_share", 'IF(book_valid_cost=0,"",SUMIFS(cc_amount,cc_hy_ok,TRUE,cc_cur,book_currency,cost_category,"")/book_valid_cost)'),
-        C("pilot_share", 'IF(SUMIFS(bp_revenue,bp_billing_ok,TRUE,bp_currency,book_currency)=0,"not_provided",'
+        C("pilot_classified", 'COUNTIF(bp_pilot,"pilot")+COUNTIF(bp_pilot,"recurring")'),
+        C("pilot_share", 'IF(OR(pilot_classified=0,SUMIFS(bp_revenue,bp_billing_ok,TRUE,bp_currency,book_currency)=0),"not_provided",'
                          'SUMIFS(bp_revenue,bp_billing_ok,TRUE,bp_currency,book_currency,bp_pilot,"pilot")'
                          '/SUMIFS(bp_revenue,bp_billing_ok,TRUE,bp_currency,book_currency))'),
         C("conversion_rate", 'IF(COUNTIF(cust_pilot_ended,TRUE)=0,"not_provided",'
                              'COUNTIFS(cust_pilot_ended,TRUE,cust_pilot_converted,TRUE)/COUNTIF(cust_pilot_ended,TRUE))'),
-        C("arr_restated", '12*SUMPRODUCT(bp_billing_ok*(bp_currency=book_currency)*(bp_pilot="recurring")'
+        C("arr_restated", 'IF(pilot_classified=0,"not_provided",12*SUMPRODUCT(bp_billing_ok*(bp_currency=book_currency)*(bp_pilot="recurring")'
                           '*(bp_start<=win_end_billing)*(bp_end>=DATE(YEAR(win_end_billing),MONTH(win_end_billing),1))'
-                          '*bp_recurring_fee/(bp_n+(bp_n<1)))', MONEY_FMT),
+                          '*bp_recurring_fee/(bp_n+(bp_n<1))))', MONEY_FMT),
         C("arr_reported", '12*SUMPRODUCT(bp_billing_ok*(bp_currency=book_currency)'
                           '*(bp_start<=win_end_billing)*(bp_end>=DATE(YEAR(win_end_billing),MONTH(win_end_billing),1))'
                           '*bp_recurring_fee/(bp_n+(bp_n<1)))', MONEY_FMT),
@@ -753,8 +774,8 @@ def check_cells():
         C("chk_keymap_total", "ABS(ck_mapped_total-(ck_mapped_placed+ck_mapped_not_placed))<=0.005"),
         C("chk_keymap_dest", 'SUMPRODUCT(ck_in_map*(cc_class="unallocated")*(1-ck_no_billing)*ck_amt)=0'),
         C("chk_keymap", "AND(chk_keymap_total,chk_keymap_dest)"),
-        C("chk_revenue", 'SUM(ck_rev)=SUMIFS(bp_revenue,bp_aligned,TRUE)'),
-        C("chk_cost", 'SUM(ck_cost)=SUMIFS(bp_attributed_cost,bp_aligned,TRUE)'),
+        C("chk_revenue", 'ABS(SUM(ck_rev)-SUMIFS(bp_revenue,bp_aligned,TRUE))<=0.005'),
+        C("chk_cost", 'ABS(SUM(ck_cost)-SUMIFS(bp_attributed_cost,bp_aligned,TRUE))<=0.005'),
         C("chk_headline", "AND(SUMPRODUCT(--ck_neg)=neg_count,SUMPRODUCT(ck_neg*(ck_cost-ck_rev))=neg_shortfall)"),
         C("chk_revenue_stated", 'IF(recon_revenue_stated="","not_stated",ABS(SUMIFS(bp_invoiced,bp_currency,book_currency,bp_billing_ok,TRUE)'
                                 '-recon_revenue_stated)<=p_recon_tolerance*recon_revenue_stated)'),
@@ -772,7 +793,7 @@ def check_cells():
 
 DISCLOSURE_COST = ["cost_missing_date", "cost_blank_amount", "cost_unparseable_amount", "cost_negative_amount",
                    "cost_conflict", "cost_duplicate_collapsed", "cost_currency_not_book",
-                   "cost_straddles_periods", "cost_outside_billing_periods"]
+                   "cost_straddles_periods", "cost_outside_billing_periods", "period_currency_mismatch"]
 DISCLOSURE_UNALLOC = ["key_not_in_map", "shared_cost_no_confirmed_rule", "account_has_no_billing_rows", "pool_driver_missing"]
 DISCLOSURE_PERIOD = ["period_billing_conflict", "revenue_blank", "invalid_money_value", "period_not_whole_months",
                      "period_outside_cost_coverage", "period_currency_mismatch", "period_no_cost_rows", "ok"]
@@ -828,11 +849,12 @@ def build_workbook(path: str | Path, data: AuditData | None = None, fixes: Fixes
 
     # sheets with explicit capacities for the small tables
     caps = {"Inputs_Credits": 8, "Inputs_AccountMap": 4, "Inputs_Driver": 4, "Inputs_Customers": 4,
-            "Inputs_Structure": nstruct, "KeyMap": sz["nmap"]}
+            "Inputs_Structure": nstruct, "KeyMap": sz["nmap"], "Inputs_Pilot": 4}
     if data is not None:
         caps.update({"Inputs_Credits": max(2, len(data.credits)), "Inputs_AccountMap": max(2, len(data.account_map)),
                      "Inputs_Driver": max(2, len(data.driver)), "Inputs_Customers": max(2, len(data.customers)),
-                     "Inputs_Structure": max(2, len(data.structures))})
+                     "Inputs_Structure": max(2, len(data.structures)),
+                     "Inputs_Pilot": max(2, len(data.pilot))})
 
     # README, Dictionary, Declaration, Params, Inputs_Recon first (front matter)
     ws_readme = wb.create_sheet("README")
@@ -953,11 +975,9 @@ def build_workbook(path: str | Path, data: AuditData | None = None, fixes: Fixes
     ws_check.column_dimensions[get_column_letter(base)].width = 26
 
     _write_disclosure(ws_out, reg)
-    _write_tail(ws_tail, reg)
+    _write_tail(ws_tail)
     _write_selftest(ws_self, reg)
     _write_front(ws_readme, ws_dict, fixes)
-    if data is not None:
-        _fill_small(layout, data, ws_decl)
 
     wb.calculation.fullCalcOnLoad = True
     path = Path(path)
@@ -966,7 +986,7 @@ def build_workbook(path: str | Path, data: AuditData | None = None, fixes: Fixes
 
 
 def _fill_inputs(layout: dict, data: AuditData) -> None:
-    def put(sheet: str, rows: list[dict], fields: list[str], prefix: str, text_cols: set[str] = frozenset()):
+    def put(sheet: str, rows: list[dict], fields: list[str], text_cols: set[str] = frozenset()):
         ws = layout[sheet][0]
         for r, row in enumerate(rows, start=2):
             for c, f in enumerate(fields, start=1):
@@ -978,23 +998,17 @@ def _fill_inputs(layout: dict, data: AuditData) -> None:
                     cell.number_format = DATE_FMT
                 if f in text_cols:
                     cell.number_format = "@"
-    put("Inputs_Revenue", data.revenue, REV_FIELDS, "rev_")
-    put("Inputs_Cost", data.cost, COST_FIELDS, "cost_", {"amount"})
-    put("KeyMap", data.keymap, ["customer_key_type", "customer_key", "source_record_id"], "map_")
+    put("Inputs_Revenue", data.revenue, REV_FIELDS)
+    put("Inputs_Cost", data.cost, COST_FIELDS, {"amount"})
+    put("KeyMap", data.keymap, ["customer_key_type", "customer_key", "source_record_id"])
     put("AllocRules", data.alloc_rules, ["pool_id", "pool_category", "pool_vendor", "pool_line", "rule_id",
-                                         "confirmed", "confirmed_role", "confirmed_on", "alt_rule_id", "alt_confirmed"], "alloc_")
-    put("Inputs_Credits", data.credits, ["account_id", "date", "amount", "reason", "note_type"], "crn_")
-    put("Inputs_AccountMap", data.account_map, ["account_id", "customer_code"], "am_")
-    put("Inputs_Driver", data.driver, ["account_id", "month", "amount"], "drv_")
-    put("Inputs_Customers", data.customers, ["account_id", "pilot_ended", "pilot_converted"], "cust_")
-    put("Inputs_Structure", data.structures, ["name", "platform_fee", "allowance", "overage_rate", "commit", "cap"], "st_")
-    ws = layout["Calc_Period"][0]
-    # hand-entered pilot class is only set when supplied (keyed by account at write time is not possible
-    # for derived rows, so the analyst edits the column; the default is unclassified)
-
-
-def _fill_small(layout, data, ws_decl) -> None:
-    return None
+                                         "confirmed", "confirmed_role", "confirmed_on", "alt_rule_id", "alt_confirmed"])
+    put("Inputs_Credits", data.credits, ["account_id", "date", "amount", "reason", "note_type"])
+    put("Inputs_AccountMap", data.account_map, ["account_id", "customer_code"])
+    put("Inputs_Driver", data.driver, ["account_id", "month", "amount"])
+    put("Inputs_Customers", data.customers, ["account_id", "pilot_ended", "pilot_converted"])
+    put("Inputs_Pilot", data.pilot, ["account_id", "period_start", "class"])
+    put("Inputs_Structure", data.structures, ["name", "platform_fee", "allowance", "overage_rate", "commit", "cap"])
 
 
 def _write_disclosure(ws, reg: Registry) -> None:
@@ -1022,7 +1036,7 @@ def _write_disclosure(ws, reg: Registry) -> None:
     ws.column_dimensions["A"].width = 34
 
 
-def _write_tail(ws, reg: Registry) -> None:
+def _write_tail(ws) -> None:
     ws["A1"], ws["B1"], ws["C1"], ws["D1"] = "cost decile", "cost share", "revenue share", "cumulative cost share"
     for d in range(1, 11):
         r = d + 1
@@ -1069,6 +1083,11 @@ def _write_front(ws_readme, ws_dict, fixes: Fixes) -> None:
         "Unallocated cost is its own line and is in no account total.",
         "Matching is exact and case-sensitive: keys are opaque, and * ? ~ are ordinary characters.",
         "Pre-send checks: Check!chk_all, and the Selftest sheet (F-01) must read TRUE.",
+        "Tested size: 360 revenue rows, 766 cost rows, 31 accounts, 359 periods, 2 allocation pools (718 allocation rows).",
+        "Measured: a full recalculation took about 7 seconds in Excel for that size.",
+        "ESTIMATE, not measured: the per-row SUMPRODUCT and EXACT scans make the cost grow roughly with the square of the row count,",
+        "so about 10,000 cost rows is expected to take minutes. Re-run the known-answer test before relying on a larger book.",
+        "Declaration: decl_received is FALSE until the customer's written declaration is entered; then the readout refuses.",
     ]
     for i, t in enumerate(lines, start=1):
         ws_readme.cell(i, 1, t)
@@ -1084,11 +1103,20 @@ def main(argv=None) -> int:
     ap.add_argument("-o", "--out", default="gtm/ai-margin-audit-workbook.xlsx")
     ap.add_argument("--load-dir", help="folder with billing-cost-plus.csv, cost.csv, key-map.csv (synthetic layout)")
     ap.add_argument("--billing", default="billing-cost-plus.csv")
+    ap.add_argument("--declared-on", help="YYYY-MM-DD the customer's written declaration was received (needs --declared-role)")
+    ap.add_argument("--declared-role", help="role of the person who made the declaration, no name (needs --declared-on)")
     ap.add_argument("--cost", default="cost.csv")
     ap.add_argument("--excel-at", action="store_true",
                     help="write same-row references as the Excel @ operator (_xlfn.SINGLE); Excel only")
     args = ap.parse_args(argv)
-    data = load_synthetic_export(Path(args.load_dir), args.billing, args.cost) if args.load_dir else None
+    decl = {}
+    if args.declared_on and args.declared_role:
+        decl = {"received": True, "date": datetime.strptime(args.declared_on, "%Y-%m-%d").date(),
+                "role": args.declared_role}
+    elif args.declared_on or args.declared_role:
+        ap.error("--declared-on and --declared-role must be given together; without both the declaration stays FALSE")
+    data = (load_synthetic_export(Path(args.load_dir), args.billing, args.cost, declaration=decl)
+            if args.load_dir else None)
     out = build_workbook(args.out, data, at=args.excel_at)
     print(f"wrote {out}")
     return 0

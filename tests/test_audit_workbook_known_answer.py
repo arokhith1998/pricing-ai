@@ -1,15 +1,19 @@
 """PK-118: the generated audit workbook, recalculated by a real spreadsheet
 engine, reproduces the planted answer key (data/synthetic/cost-export).
 
-Engine: Microsoft Excel through PowerShell COM when present (Windows), else
-LibreOffice headless (soffice). The values are read back with openpyxl from the
-engine's own saved file. openpyxl never computes anything here. If neither
-engine exists the module skips with the reason, and CI installs LibreOffice so
-it does not skip there. Set PK118_ENGINE=excel|libreoffice to force one.
+Engine: Microsoft Excel through PowerShell COM, or LibreOffice headless
+(soffice). Values are read back with openpyxl from the engine's own saved file;
+openpyxl never computes anything here.
+
+The engine tests are opt-in locally so a plain `pytest -q` stays fast. Set
+PK118_ENGINE=excel or PK118_ENGINE=libreoffice to run them. CI sets
+PK118_ENGINE=libreoffice in the `workbook` job, so a missing soffice fails there
+instead of skipping. The tests that need no engine (template, declaration
+default) always run.
 
 Mechanics rows (spec section 5, "Excel mechanics"): each planted row lives in
 the test fixture, and a mutant build that restores the spec's original
-construction (Fixes(c|d|k=False)) must FAIL the same planted checks."""
+construction (Fixes(c|d|k=False)) must FAIL that row's own assertion."""
 from __future__ import annotations
 
 import json
@@ -37,17 +41,21 @@ KEY = json.loads((EXPORT / "answer-key.json").read_text(encoding="utf-8"))
 EXCEL = Path(r"C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE")
 
 _PS = r"""
-param([string]$In,[string]$Out)
+param([string]$In,[string]$Out,[string]$PidFile)
 $ErrorActionPreference='Stop'
+$before=@(Get-Process EXCEL -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
 $xl=$null
 try{
  $xl=New-Object -ComObject Excel.Application
+ $new=@(Get-Process EXCEL -ErrorAction SilentlyContinue | ForEach-Object { $_.Id } | Where-Object { $before -notcontains $_ })
+ if($new.Count -ge 1){ Set-Content -Path $PidFile -Value $new[0] }
  $xl.Visible=$false; $xl.DisplayAlerts=$false
  $wb=$xl.Workbooks.Open($In)
  $ok=$false
  for($i=0;$i -lt 30 -and -not $ok;$i++){ try{ $xl.CalculateFullRebuild(); $ok=$true } catch { Start-Sleep -Seconds 2 } }
  if(-not $ok){ throw 'calculation was rejected' }
- while($xl.CalculationState -ne 0){ Start-Sleep -Milliseconds 500 }
+ $n=0
+ while($xl.CalculationState -ne 0){ Start-Sleep -Milliseconds 500; $n++; if($n -gt 600){ throw 'calculation did not finish in 300 s' } }
  $wb.SaveAs($Out,51)
  $wb.Close($false)
 } finally { if($xl){ $xl.Quit(); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($xl) } }
@@ -58,39 +66,62 @@ def _engine() -> str | None:
     forced = os.environ.get("PK118_ENGINE", "").lower()
     if forced in ("excel", "libreoffice"):
         return forced
-    if sys.platform == "win32" and EXCEL.exists():
-        return "excel"
-    if shutil.which("soffice") or shutil.which("libreoffice"):
-        return "libreoffice"
+    if os.environ.get("CI"):          # CI autodetects when it did not force an engine
+        if shutil.which("soffice") or shutil.which("libreoffice"):
+            return "libreoffice"
     return None
 
 
 ENGINE = _engine()
-pytestmark = pytest.mark.skipif(
-    ENGINE is None, reason="no spreadsheet engine: needs Microsoft Excel (Windows) or LibreOffice (soffice)")
+needs_engine = pytest.mark.skipif(
+    ENGINE is None,
+    reason="spreadsheet-engine tests are opt-in locally: set PK118_ENGINE=excel or libreoffice (CI forces libreoffice)")
+
+
+def _kill_excel(pid_file: Path) -> None:
+    """Kill only the Excel process this run started (its PID was recorded), never any other Excel."""
+    try:
+        pid = int(pid_file.read_text().strip())
+    except (OSError, ValueError):
+        return
+    subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True)
 
 
 def recalc(src: Path, dst: Path) -> None:
     if ENGINE == "excel":
         ps = dst.parent / "recalc.ps1"
+        pid_file = dst.parent / "excel.pid"
         ps.write_text(_PS, encoding="utf-8")
-        for attempt in range(3):   # Excel COM sometimes rejects the first call right after a prior quit
-            r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps),
-                                "-In", str(src), "-Out", str(dst)], timeout=600, capture_output=True, text=True)
-            if r.returncode == 0 and dst.exists():
-                break
+        last = ""
+        for _ in range(3):   # Excel COM sometimes rejects the first call right after a prior quit
+            pid_file.unlink(missing_ok=True)
+            proc = subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps),
+                                     "-In", str(src), "-Out", str(dst), "-PidFile", str(pid_file)],
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            try:
+                out, err = proc.communicate(timeout=420)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                _kill_excel(pid_file)
+                raise
+            except BaseException:
+                proc.kill()
+                _kill_excel(pid_file)
+                raise
+            if proc.returncode == 0 and dst.exists():
+                return
+            _kill_excel(pid_file)
+            last = f"{out}{err}"
             time.sleep(5)
-        else:
-            raise RuntimeError(f"Excel recalculation failed: {r.stdout}{r.stderr}")
-    else:
-        exe = shutil.which("soffice") or shutil.which("libreoffice")
-        out = dst.parent / "lo_out"
-        out.mkdir(exist_ok=True)
-        profile = dst.parent / "lo_profile"
-        subprocess.run([exe, f"-env:UserInstallation={profile.as_uri()}", "--headless", "--calc",
-                        "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir", str(out), str(src)],
-                       check=True, timeout=900)
-        shutil.move(str(out / src.name), str(dst))
+        raise RuntimeError(f"Excel recalculation failed: {last}")
+    exe = shutil.which("soffice") or shutil.which("libreoffice")
+    out_dir = dst.parent / "lo_out"
+    out_dir.mkdir(exist_ok=True)
+    profile = dst.parent / "lo_profile"
+    subprocess.run([exe, f"-env:UserInstallation={profile.as_uri()}", "--headless", "--calc",
+                    "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir", str(out_dir), str(src)],
+                   check=True, timeout=900)
+    shutil.move(str(out_dir / src.name), str(dst))
 
 
 class Book:
@@ -109,22 +140,28 @@ class Book:
     def cell(self, name: str):
         return self.col(name)[0]
 
+    def grid(self, sheet: str) -> list[list]:
+        return [list(row) for row in self.vals[sheet].iter_rows(values_only=True)]
+
 
 _cache: dict = {}
 
 
-def run(tag: str, data: B.AuditData, fixes: B.Fixes = B.Fixes(), at: bool = False) -> Book:
+def run_file(tag: str, src: Path) -> Book:
     if tag not in _cache:
-        work = Path(tempfile.mkdtemp(prefix=f"pk118_{tag}_"))
-        src, dst = work / "in.xlsx", work / "out.xlsx"
-        B.build_workbook(src, data, fixes, at=at)
+        dst = src.parent / f"{src.stem}_calc.xlsx"
         recalc(src, dst)
         _cache[tag] = Book(dst)
     return _cache[tag]
 
 
-def num(x) -> float:
-    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else float("nan")
+def run(tag: str, data: B.AuditData, fixes: B.Fixes = B.Fixes(), at: bool = False) -> Book:
+    if tag not in _cache:
+        work = Path(tempfile.mkdtemp(prefix=f"pk118_{tag}_"))
+        src = work / "in.xlsx"
+        B.build_workbook(src, data, fixes, at=at)
+        run_file(tag, src)
+    return _cache[tag]
 
 
 def close(a, b, tol=0.005) -> bool:
@@ -133,12 +170,13 @@ def close(a, b, tol=0.005) -> bool:
 
 # --- fixtures ---------------------------------------------------------------
 
+DECLARATION = {"received": True, "date": date(2026, 12, 1), "role": "finance lead"}
 POOL_RULE = {"pool_id": "shared_storage", "pool_category": "storage", "rule_id": "proportional_to_usage_units",
              "confirmed": True, "confirmed_role": "finance lead", "confirmed_on": date(2026, 12, 1)}
 
 
 def base(billing="billing-cost-plus.csv", fill="cost_plus", pool=False) -> B.AuditData:
-    d = B.load_synthetic_export(EXPORT, billing=billing)
+    d = B.load_synthetic_export(EXPORT, billing=billing, declaration=DECLARATION)
     key = KEY["accounts"]
     scored_rev = sum(Decimal(v["revenue_total"]) for v in key.values() if v["status"] == "scored")
     scored_rev += sum(Decimal(f[fill]["revenue_total"]) for f in KEY["filler_accounts"].values())
@@ -153,7 +191,7 @@ def base(billing="billing-cost-plus.csv", fill="cost_plus", pool=False) -> B.Aud
     return d
 
 
-def _month(y, m, d1=None):
+def _month(y, m):
     from calendar import monthrange
     return date(y, m, 1), date(y, m, monthrange(y, m)[1])
 
@@ -179,6 +217,8 @@ LONG = "L" * 260
 # expected attributed cost per planted account (planted rows only)
 PLANTED_COST = {"pk118_wa": 60.0, "pk118_w*": 400.0, "pk118_qa": 40.0, "pk118_q?": 400.0, "pk118~t": 200.0,
                 "PK118_Case": 280.0, "pk118_case": 28.0, "pk118_tie_a": 100.0, "pk118_tie_b": 100.0}
+WILDCARD_ACCOUNTS = ("pk118_wa", "pk118_w*", "pk118_qa", "pk118_q?", "pk118~t")
+CASE_ACCOUNTS = ("PK118_Case", "pk118_case")
 
 
 def planted(pool=False) -> B.AuditData:
@@ -225,40 +265,49 @@ def planted(pool=False) -> B.AuditData:
 
 
 def planted_failures(bk: Book, pool: bool) -> list[str]:
-    """Checks specific to the planted rows. Empty list means every mechanic held."""
+    """Checks specific to the planted rows. Each message starts with its tag: K-wild, K-case, K-long,
+    D-last, C-tie, C-pool, D-pool. An empty list means every mechanic held."""
     bad: list[str] = []
     ids, cost, rev = bk.col("ac_id"), bk.col("ac_attributed_cost"), bk.col("ac_revenue")
     if not pool:
         got = {i: (c, r) for i, c, r in zip(ids, cost, rev)}
         for a, exp in PLANTED_COST.items():
             c, r = got.get(a, (None, None))
+            tag = "K-wild" if a in WILDCARD_ACCOUNTS else "K-case" if a in CASE_ACCOUNTS else "C-tie"
             if not close(c, exp):
-                bad.append(f"K/C cost {a}: {c} != {exp}")
+                bad.append(f"{tag} cost {a}: {c} != {exp}")
             if not close(r, 3000.0 if "tie" in a else 4000.0):
-                bad.append(f"K revenue {a}: {r}")
-        # the 255-character rows are two distinct lines and one collapsed copy
-        flags = bk.col("cc_flag")
+                bad.append(f"{tag} revenue {a}: {r}")
+        flags, keys = bk.col("cc_flag"), bk.col("customer_key")
+        # the 255-character rows: two distinct lines and one collapsed copy
         if flags.count("cost_duplicate_collapsed") != 8:
-            bad.append(f"K duplicate_collapsed {flags.count('cost_duplicate_collapsed')} != 8")
-        keys, why = bk.col("customer_key"), bk.col("cc_unalloc_reason")
-        i = keys.index("key_c")
-        if why[i] != "key_not_in_map":
-            bad.append(f"K case-sensitive key: {why[i]}")
-        # (C) cost rank is a pure function of the per-month cost, ties share a rank
+            bad.append(f"K-long duplicate_collapsed {flags.count('cost_duplicate_collapsed')} != 8")
+        lines = bk.col("cost_line")
+        long_rows = [i for i, ln in enumerate(lines) if isinstance(ln, str) and ln.startswith(LONG)]
+        if sorted(flags[i] for i in long_rows) != ["cost_duplicate_collapsed", "ok", "ok"]:
+            bad.append(f"K-long flags {[flags[i] for i in long_rows]}")
+        # a key that differs only by case is a different key
+        why = bk.col("cc_unalloc_reason")
+        if why[keys.index("key_c")] != "key_not_in_map":
+            bad.append(f"K-case key_c {why[keys.index('key_c')]}")
+        # (D) the last row of the cost table is attributed through the last row of the key map
+        acct = bk.col("cc_account")
+        if acct[keys.index("pk118_last_key")] != "pk118_wa":
+            bad.append(f"D-last pk118_last_key attributed to {acct[keys.index('pk118_last_key')]!r}")
+        # per-account cost rank is a pure function of the per-month cost; ties share a rank
         pm = {a: round(p, 6) for a, p, n in zip(ids, bk.col("ac_cost_pm"), bk.col("ac_periods"))
               if isinstance(p, (int, float)) and n and n > 0}
         ranks = dict(zip(ids, bk.col("ac_cost_rank")))
         for a, p in pm.items():
             exp = 1 + sum(1 for q in pm.values() if q > p)
             if ranks.get(a) != exp:
-                bad.append(f"C rank {a}: {ranks.get(a)} != {exp}")
+                bad.append(f"C-rank {a}: {ranks.get(a)} != {exp}")
     else:
         pool_total = Decimal(KEY["attribution"]["pools"]["shared_storage"]["amount"]) + Decimal("10000000.00")
         if not close(bk.cell("book_placed_alloc") + bk.cell("book_unalloc_pool_longperiod"), float(pool_total)):
-            bad.append(f"D allocated {bk.cell('book_placed_alloc')} != {pool_total}")
+            bad.append(f"D-pool allocated {bk.cell('book_placed_alloc')} != {pool_total}")
         if bk.cell("book_recon_ok") is not True:
-            bad.append("D book_recon_ok")
-        # (C) equal drivers split to the cent, the leftover cent goes to the lower id
+            bad.append("D-pool book_recon_ok")
         acc, mon, amt = bk.col("al_account"), bk.col("al_month"), bk.col("al_amount")
         per = defaultdict(dict)
         for a, m, x, pl in zip(acc, mon, amt, bk.col("al_pool")):
@@ -270,17 +319,84 @@ def planted_failures(bk: Book, pool: bool) -> list[str]:
                 pm_totals[k] += round(v[2] * 100)
         for m, shares in per.items():
             if sum(shares.values()) != pm_totals[m]:
-                bad.append(f"C pool-month {m}: {sum(shares.values())} != {pm_totals[m]}")
-        # the planted 4:1:1 pool, read by pool name
+                bad.append(f"C-pool pool-month {m}: {sum(shares.values())} != {pm_totals[m]}")
         planted_pool = {a: round(x * 100) for a, p_, x in zip(acc, bk.col("al_pool"), amt)
                         if p_ == "pk118_pool" and isinstance(x, (int, float)) and x}
         if planted_pool != {"pk118_al_a": 666666667, "pk118_al_b": 166666667, "pk118_al_c": 166666666}:
-            bad.append(f"C tie-break {planted_pool}")
+            bad.append(f"C-tie tie-break {planted_pool}")
     return bad
+
+
+def tags(msgs: list[str]) -> set[str]:
+    return {m.split(" ", 1)[0] for m in msgs}
+
+
+def disclosure(bk: Book) -> dict:
+    out: dict = {"cost": {}, "unalloc": {}, "period": {}}
+    sec = None
+    for r in bk.vals["Out_Disclosure"].iter_rows(values_only=True):
+        if not r[0]:
+            continue
+        if r[0] == "cost row reason":
+            sec = "cost"
+        elif str(r[0]).startswith("unallocated line"):
+            sec = "unalloc"
+        elif r[0] == "billing period reason":
+            sec = "period"
+        elif sec:
+            out[sec][r[0]] = (r[1], r[2])
+    return out
+
+
+# --- no engine needed ---------------------------------------------------------
+
+def test_load_dir_without_declaration_args_leaves_the_declaration_false(tmp_path):
+    out = tmp_path / "w.xlsx"
+    assert B.main(["--load-dir", str(EXPORT), "-o", str(out)]) == 0
+    assert openpyxl.load_workbook(out)["Declaration"]["B2"].value is False
+    with pytest.raises(SystemExit):
+        B.main(["--load-dir", str(EXPORT), "-o", str(tmp_path / "x.xlsx"), "--declared-on", "2026-12-01"])
+    out2 = tmp_path / "w2.xlsx"
+    B.main(["--load-dir", str(EXPORT), "-o", str(out2), "--declared-on", "2026-12-01", "--declared-role", "finance lead"])
+    ws = openpyxl.load_workbook(out2)["Declaration"]
+    assert ws["B2"].value is True and ws["B4"].value == "finance lead"
+
+
+@needs_engine
+def test_load_dir_without_declaration_args_takes_the_refusal_branch(tmp_path):
+    out = tmp_path / "w.xlsx"
+    B.main(["--load-dir", str(EXPORT), "-o", str(out)])
+    bk = run_file("cli_nodecl", out)
+    assert bk.cell("decl_received") is False
+    assert bk.cell("readout_state") == "cost_basis_not_declared"
+    assert bk.cell("book_scored") == 0 and bk.cell("neg_count") == "refused"
+    assert all(p == 0 for p in bk.col("ac_periods"))
+    assert bk.cell("book_placed_direct") == 0
+
+
+def test_template_is_generated_without_cached_values_and_names_match_spec():
+    path = Path(tempfile.mkdtemp(prefix="pk118_tpl_")) / "t.xlsx"
+    B.build_workbook(path)
+    wb = openpyxl.load_workbook(path, data_only=True)
+    assert all(c.value is None for c in wb["Calc_Book"]["B"][1:6])      # no cached results
+    spec = (ROOT / "gtm" / "ai-margin-audit-workbook-spec.md").read_text(encoding="utf-8")
+    names = openpyxl.load_workbook(path).defined_names
+    for n in ("bp_whole", "cc_hy_flag", "al_rank", "book_recon_ok", "chk_keymap", "ac_cost_rank", "readout_state"):
+        assert n in names and f"`{n}`" in spec
+    committed = ROOT / "gtm" / "ai-margin-audit-workbook.xlsx"
+    assert committed.exists()
+    a, b = openpyxl.load_workbook(committed), openpyxl.load_workbook(path)
+    assert a.sheetnames == b.sheetnames
+    assert {n: d.attr_text for n, d in a.defined_names.items()} == {n: d.attr_text for n, d in b.defined_names.items()}
+    for name in a.sheetnames:
+        ra = [[getattr(c.value, "text", c.value) for c in row] for row in a[name].iter_rows()]
+        rb = [[getattr(c.value, "text", c.value) for c in row] for row in b[name].iter_rows()]
+        assert ra == rb, f"{name} differs from the generator output; rerun tools/build_audit_workbook.py"
 
 
 # --- known answer: shared export -------------------------------------------
 
+@needs_engine
 @pytest.mark.parametrize("billing,fill", [("billing-cost-plus.csv", "cost_plus"), ("billing-held.csv", "held")])
 def test_known_answer_per_account_and_period(billing, fill):
     bk = run(f"base_{fill}", base(billing, fill))
@@ -291,7 +407,6 @@ def test_known_answer_per_account_and_period(billing, fill):
     ids = bk.col("ac_id")
     by = {i: k for k, i in enumerate(ids)}
     g = lambda n, a: bk.col(n)[by[a]]
-    # per period, for every scored named account
     per = defaultdict(list)
     for a, s, al, rn, pct in zip(bk.col("bp_account"), bk.col("bp_start"), bk.col("bp_aligned"),
                                  bk.col("bp_result_num"), bk.col("bp_result_pct")):
@@ -316,17 +431,37 @@ def test_known_answer_per_account_and_period(billing, fill):
         assert close(g("ac_revenue", sid), float(k["revenue_total"])), sid
         assert close(g("ac_attributed_cost", sid), float(k["cost_total"])), sid
         assert close(g("ac_result", sid), float(k["result_total"])), sid
-    # the two planted negative accounts, nothing else
     neg = [a for a, n in zip(ids, bk.col("ac_neg")) if n is True]
     assert sorted(neg) == sorted(KEY["negative_accounts"]) and bk.cell("neg_count") == 2
-    # break-even per customer (MA-01, MA-02, near-break-even MA-04)
-    for sid in ("sub_heavy_1", "sub_heavy_2", "sub_near"):
-        v = KEY["accounts"][sid]
-        assert round(g("ac_be_usage", sid)) == v["break_even_units"], sid
-        assert close(g("ac_headroom", sid), float(v["headroom"]), 0.00005), sid
-        assert close(g("ac_c", sid), float(v["cost_per_unit"]), 0.00005), sid
+    # excluded and not-provided accounts: revenue is billed and disclosed, nothing is scored
+    inv = defaultdict(float)
+    for a, x in zip(bk.col("bp_account"), bk.col("bp_invoiced")):
+        inv[a] += x
+    assert close(inv["sub_weekly"], float(KEY["accounts"]["sub_weekly"]["revenue_total"]))
+    assert close(inv["sub_nocost"], float(KEY["accounts"]["sub_nocost"]["revenue_total"]))
+    assert close(inv["sub_eur"], float(KEY["accounts"]["sub_eur"]["revenue_total"]))
+    # break-even per customer: units, headroom, cost and price per unit
+    for sid, v in KEY["accounts"].items():
+        if v.get("break_even_units"):
+            assert round(g("ac_be_usage", sid)) == v["break_even_units"], sid
+            assert close(g("ac_headroom", sid), float(v["headroom"]), 0.00005), sid
+            assert g("ac_be_shape", sid) == "break_even", sid
+        if v.get("price_per_unit") is not None:
+            assert close(g("ac_p", sid), float(v["price_per_unit"]), 0.00005), sid
+        if v.get("cost_per_unit") not in (None, "not_given"):
+            assert close(g("ac_c", sid), float(v["cost_per_unit"]), 0.00005), sid
+    assert g("ac_be_shape", "sub_hybrid_ok") == "price_above_cost" and KEY["accounts"]["sub_hybrid_ok"]["price_above_cost"]
+    z = KEY["accounts"]["sub_zero_usage"]
+    assert z["break_even_reason"] == "zero_usage_units" and z["break_even_status"] == "insufficient_data"
+    assert g("ac_be_shape", "sub_zero_usage") == z["break_even_reason"]
+    assert g("ac_cpu", "sub_zero_usage") == "zero_usage_units"          # key: cost_per_unit not_given
+    # near break-even: headroom between 1 and 1.25 on a break-even shape
+    near = sorted(a for a in ids if g("ac_be_shape", a) == "break_even"
+                  and isinstance(g("ac_headroom", a), (int, float)) and 1 <= g("ac_headroom", a) < 1.25)
+    assert near == sorted(KEY["near_break_even_accounts"])
 
 
+@needs_engine
 def test_known_answer_book_totals_exclusions_and_checks():
     bk = run("base_cost_plus", base())
     a = KEY["attribution"]
@@ -339,49 +474,59 @@ def test_known_answer_book_totals_exclusions_and_checks():
     ids = bk.col("ac_id")
     rv = dict(zip(ids, bk.col("ac_revenue")))
     assert close(rv["sub_heavy_1"], 36000) and close(rv["sub_heavy_2"], 60000)
-    # reconciliation checks, all TRUE
     for name in ("book_recon_ok", "chk_revenue", "chk_cost", "chk_keymap", "chk_keymap_total", "chk_keymap_dest",
                  "chk_headline", "chk_revenue_stated", "chk_provider_stated", "chk_cloud_stated",
                  "chk_capacity", "self_f01_ok", "chk_all"):
         assert bk.cell(name) is True, name
     assert bk.cell("book_recon_gap") == pytest.approx(0, abs=1e-6)
-    # cost-row exclusions by reason (key counts rows of the accounts that are not the currency-mismatch account)
-    flags, amt, acct = bk.col("cc_flag"), bk.col("cc_amount"), bk.col("cc_account")
+    # pilot figures are not provided when nothing is classified
+    assert bk.cell("pilot_share") == "not_provided" and bk.cell("arr_restated") == "not_provided"
+    # cost-row exclusions by reason, straight from Out_Disclosure, no account filter
+    dis = disclosure(bk)
     for reason, exp in KEY["exclusions"]["cost_rows"].items():
-        rows = [i for i, f in enumerate(flags) if f == reason and acct[i] != "sub_eur"]
-        assert len(rows) == exp["count"], reason
+        assert dis["cost"][reason][0] == exp["count"], reason
         if exp["amount"] is not None:
-            assert close(sum(amt[i] for i in rows), float(exp["amount"])), reason
-    eur = [i for i, a in enumerate(acct) if a == "sub_eur"]
-    assert close(sum(amt[i] for i in eur), float(KEY["accounts"]["sub_eur"]["cost_total"]))
-    assert all(flags[i] == "cost_outside_billing_periods" for i in eur)
-    # lowercase currency row is read as USD, not excluded as another currency
-    assert "cost_currency_not_book" not in flags
-    # period exclusions by reason, with revenue
-    rep = {r[0]: (r[1], r[2]) for r in bk.vals["Out_Disclosure"].iter_rows(min_row=1, values_only=True) if r[0]}
+            assert close(dis["cost"][reason][1], float(exp["amount"])), reason
+    mism = KEY["exclusions"]["account_periods"]["period_currency_mismatch"]
+    assert dis["cost"]["period_currency_mismatch"] == (mism["count"], float(mism["cost"]))   # 12 rows, 3,600.00
+    assert dis["cost"]["cost_outside_billing_periods"] == (4, 650)
+    assert dis["cost"]["cost_currency_not_book"][0] == 0                  # lowercase usd is read as USD
     ex = KEY["exclusions"]
-    assert rep["period_billing_conflict"][0] == ex["account_periods"]["period_billing_conflict"]["count"]
-    assert rep["period_currency_mismatch"] == (12, 12000)
-    assert rep["period_not_whole_months"] == (8, 2000)
-    assert rep["period_no_cost_rows"] == (12, float(ex["accounts"]["cost_not_in_file"]["revenue"]))
-    # unallocated line, by reason: shared cost (compute 14,400 + storage) and the unmapped project
+    assert dis["period"]["period_billing_conflict"][0] == ex["account_periods"]["period_billing_conflict"]["count"]
+    assert dis["period"]["period_currency_mismatch"] == (12, float(mism["revenue"]))
+    assert dis["period"]["period_not_whole_months"] == (8, float(ex["account_periods"]["period_not_whole_months"]["revenue"]))
+    assert dis["period"]["period_no_cost_rows"] == (12, float(ex["accounts"]["cost_not_in_file"]["revenue"]))
     pools = a["pools"]
-    assert rep["key_not_in_map"] == (pools["unmapped_project"]["rows"], float(pools["unmapped_project"]["amount"]))
-    assert close(rep["shared_cost_no_confirmed_rule"][1],
+    assert dis["unalloc"]["key_not_in_map"] == (pools["unmapped_project"]["rows"], float(pools["unmapped_project"]["amount"]))
+    assert close(dis["unalloc"]["shared_cost_no_confirmed_rule"][1],
                  float(pools["shared_compute"]["amount"]) + float(pools["shared_storage"]["amount"]))
-    # storage share by month matches the planted trend
-    st = {m.strftime("%Y-%m"): s for m, s, c in zip(bk.col("st_month"), bk.col("st_share"), bk.col("st_complete"))
-          if c is True and isinstance(s, (int, float)) and s > 0}
-    for m in KEY["storage_trend"]["months"]:
-        assert close(st[m["month"]], float(m["realized_share"]), 0.00005), m["month"]
+    # storage: coverage is the billing window, so there is no empty month; shares match the planted trend
+    months = KEY["storage_trend"]["months"]
+    st = [(m, s) for m, s, c in zip(bk.col("st_month"), bk.col("st_share"), bk.col("st_complete")) if c is True]
+    assert [m.strftime("%Y-%m") for m, _ in st] == [m["month"] for m in months]
+    for (_, s), m in zip(st, months):
+        assert close(s, float(m["realized_share"]), 0.00005), m["month"]
+    tr = KEY["storage_trend"]
+    assert close(st[0][1], float(tr["first_share"]), 0.00005) and close(st[-1][1], float(tr["last_share"]), 0.00005)
+
+    def share(ms):
+        sto = sum(m["storage_cents"] for m in ms)
+        return sto / (sto + sum(m["non_storage_cents"] for m in ms))
+    assert bk.cell("st_n") == 12
+    assert close(bk.cell("first3_share"), share(months[:3]), 0.0001)
+    assert close(bk.cell("last3_share"), share(months[-3:]), 0.0001)
+    assert bk.cell("storage_shift") > 0 and tr["direction"] == "up"
 
 
+@needs_engine
 def test_known_answer_allocation_variant_to_the_cent():
     bk = run("variant", base(pool=True))
     got = defaultdict(dict)
     for a, m, x in zip(bk.col("al_account"), bk.col("al_month"), bk.col("al_amount")):
         if isinstance(x, (int, float)) and x:
             got[m.strftime("%Y-%m")][a] = round(x * 100)
+    key_months = {m["month"] for m in KEY["allocation_variant"]["months"]}
+    assert set(got) == key_months                                      # no month beyond the key
     for m in KEY["allocation_variant"]["months"]:
         exp = {k: v for k, v in m["allocated_cents"].items() if v}
         assert got[m["month"]] == exp, m["month"]
@@ -390,13 +535,7 @@ def test_known_answer_allocation_variant_to_the_cent():
     assert close(bk.cell("book_valid_cost"), float(KEY["book_cost"]["amount"]))
 
 
-@pytest.mark.skipif(ENGINE != "excel", reason="the @ operator (_xlfn.SINGLE) is an Excel feature; LibreOffice has none")
-def test_excel_at_operator_build_gives_the_same_answers():
-    bk = run("base_at", base(), at=True)
-    assert close(bk.cell("book_valid_cost"), float(KEY["book_cost"]["amount"]))
-    assert bk.cell("chk_all") is True and bk.cell("neg_count") == 2
-
-
+@needs_engine
 def test_f01_whole_month_rows_pass_in_the_sheet():
     bk = run("base_cost_plus", base())
     ws = bk.vals["Selftest"]
@@ -405,9 +544,10 @@ def test_f01_whole_month_rows_pass_in_the_sheet():
     assert bk.cell("self_f01_ok") is True
 
 
+@needs_engine
 def test_without_declaration_no_account_figure_exists():
     d = base()
-    d.declaration = {"received": False}
+    d.declaration = {}
     bk = run("nodecl", d)
     assert bk.cell("readout_state") == "cost_basis_not_declared"
     assert bk.cell("book_scored") == 0 and bk.cell("neg_count") == "refused"
@@ -415,8 +555,35 @@ def test_without_declaration_no_account_figure_exists():
     assert bk.cell("book_placed_direct") == 0
 
 
-# --- planted mechanics rows, each with a mutant that must fail ------------------
+@needs_engine
+def test_pilot_input_table_drives_pilot_share_and_restated_arr():
+    d = base()
+    for m in (1, 2, 3):
+        d.pilot.append({"account_id": "sub_heavy_1", "period_start": date(2026, m, 1), "class": "pilot"})
+    for m in range(1, 13):
+        d.pilot.append({"account_id": "sub_thin", "period_start": date(2026, m, 1), "class": "recurring"})
+    bk = run("pilot", d)
+    assert close(bk.cell("pilot_share"), 9000 / d.recon["recon_revenue_stated"], 1e-9)
+    assert close(bk.cell("arr_restated"), 12 * 1000.0)        # one classified recurring account, December fee
+    dec = sum(r["invoiced_amount"] for r in d.revenue
+              if r["period_start"] == date(2026, 12, 1) and r["currency"] == "USD")
+    assert close(bk.cell("arr_reported"), 12 * dec)
 
+
+@needs_engine
+def test_excel_at_operator_build_gives_the_same_answers_as_the_default_build():
+    if ENGINE != "excel":
+        pytest.skip("the @ operator (_xlfn.SINGLE) is an Excel feature; LibreOffice has none")
+    a = run("base_cost_plus", base())
+    b = run("base_at", base(), at=True)
+    for sheet in ("Calc_Revenue", "Calc_Cost", "Calc_Period", "Calc_Account", "Calc_Alloc", "Calc_Plan",
+                  "Calc_Storage", "Calc_Book", "Check", "Out_Disclosure", "Out_Tail"):
+        assert a.grid(sheet) == b.grid(sheet), sheet
+
+
+# --- planted mechanics rows, each with a mutant that must fail its own row ------
+
+@needs_engine
 def test_planted_mechanics_hold_with_all_fixes():
     assert planted_failures(run("p1", planted()), pool=False) == []
     bk = run("p2", planted(pool=True))
@@ -425,42 +592,25 @@ def test_planted_mechanics_hold_with_all_fixes():
         assert bk.cell(name) is True, name
 
 
-def test_planted_k_fails_without_exact_matching():
-    """(K) wildcards * ? ~, case, and the 255 character criterion limit."""
+@needs_engine
+@pytest.mark.parametrize("tag", ["K-wild", "K-case", "K-long"])
+def test_planted_k_rows_each_fail_without_exact_matching(tag):
+    """(K) wildcards * ? ~ (K-wild), case (K-case), the 255 character criterion limit (K-long)."""
     bk = run("p1_nok", planted(), B.Fixes(k=False))
-    assert planted_failures(bk, pool=False), "the unfixed text-criteria construction must fail a planted K row"
+    assert tag in tags(planted_failures(bk, pool=False)), f"the unfixed text-criteria construction must fail {tag}"
 
 
-def test_planted_c_fails_without_rounded_numeric_ranks():
-    """(C) COUNTIFS with a number-to-text criterion compares at 15 significant digits."""
-    bk = run("p1_noc", planted(), B.Fixes(c=False))
-    bk2 = run("p2_noc", planted(pool=True), B.Fixes(c=False))
-    fails = planted_failures(bk2, pool=True)
-    assert [m for m in fails if m.startswith("C ")], "the unfixed COUNTIFS rank must break the planted 4:1:1 tie"
+@needs_engine
+def test_planted_c_tie_fails_without_noise_tolerant_numeric_ranks():
+    """(C) COUNTIFS with a number-to-text criterion on the noisy remainders of a ten million dollar pool."""
+    bk = run("p2_noc", planted(pool=True), B.Fixes(c=False))
+    assert "C-tie" in tags(planted_failures(bk, pool=True)), "the unfixed COUNTIFS rank must break the 4:1:1 tie"
 
 
-def test_planted_d_fails_without_explicit_at():
-    """(D) mixed-length arrays: key map and pool table are shorter than the cost table."""
-    bk = run("p2_nod", planted(pool=True), B.Fixes(d=False))
-    assert planted_failures(bk, pool=True), "the unfixed array construction must fail the planted D rows"
-
-
-# --- the template ------------------------------------------------------------
-
-def test_template_is_generated_without_cached_values_and_names_match_spec():
-    path = Path(tempfile.mkdtemp(prefix="pk118_tpl_")) / "t.xlsx"
-    B.build_workbook(path)
-    wb = openpyxl.load_workbook(path, data_only=True)
-    assert all(c.value is None for c in wb["Calc_Book"]["B"][1:6])      # no cached results
-    spec = (ROOT / "gtm" / "ai-margin-audit-workbook-spec.md").read_text(encoding="utf-8")
-    names = openpyxl.load_workbook(path).defined_names
-    for n in ("bp_whole", "cc_hy_flag", "al_rank", "book_recon_ok", "chk_keymap", "ac_cost_rank", "readout_state"):
-        assert n in names and f"`{n}`" in spec
-    committed = ROOT / "gtm" / "ai-margin-audit-workbook.xlsx"
-    assert committed.exists()
-    a, b = openpyxl.load_workbook(committed), openpyxl.load_workbook(path)
-    assert a.sheetnames == b.sheetnames
-    for name in a.sheetnames:
-        ra = [[getattr(c.value, "text", c.value) for c in row] for row in a[name].iter_rows()]
-        rb = [[getattr(c.value, "text", c.value) for c in row] for row in b[name].iter_rows()]
-        assert ra == rb, f"{name} differs from the generator output; rerun tools/build_audit_workbook.py"
+@needs_engine
+def test_planted_d_last_row_fails_without_explicit_single_row_reference():
+    """(D) the last cost row, mapped by the last key-map row, with arrays of different lengths."""
+    bk = run("p1_nod", planted(), B.Fixes(d=False))
+    assert "D-last" in tags(planted_failures(bk, pool=False))
+    bk2 = run("p2_nod", planted(pool=True), B.Fixes(d=False))
+    assert "D-pool" in tags(planted_failures(bk2, pool=True))
