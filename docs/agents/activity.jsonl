@@ -562,3 +562,5 @@
 {"ts": "2026-12-01T22:14:44Z", "event": "status", "task": "PK-118", "agent": "data-engineer", "detail": "READY -> ASSIGNED: claimed 3 path(s)"}
 {"ts": "2026-12-01T22:14:44Z", "event": "status", "task": "PK-118", "agent": "data-engineer", "detail": "ASSIGNED -> IN_PROGRESS"}
 {"ts": "2026-12-01T23:04:14Z", "event": "status", "task": "PK-118", "agent": "data-engineer", "detail": "IN_PROGRESS -> REVIEW: PR #106"}
+{"ts": "2026-12-01T23:34:50Z", "event": "status", "task": "PK-118", "agent": "data-engineer", "detail": "REVIEW -> REWORK_REQUIRED: review rejected: REQUEST_CHANGES: blocker load_synthetic_export fakes ADR-007 declaration; should-fix mutant asserts, EUR exclusion reason, storage shift, spec bodies, INDEX row anchoring, bp_pilot input table, Excel COM cleanup, dead C build, answer-key gaps, collation, capacity note"}
+{"ts": "2026-12-01T23:34:51Z", "event": "status", "task": "PK-118", "agent": "data-engineer", "detail": "REWORK_REQUIRED -> IN_PROGRESS"}

@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-12-01T23:04:14Z",
+  "updated": "2026-12-01T23:34:51Z",
   "config": {
     "max_concurrent": 4
   },
@@ -5002,7 +5002,7 @@
       "id": "PK-118",
       "title": "Build the audit workbook from the PK-97 spec and verify it against the PK-99 planted answer key",
       "agent": "data-engineer",
-      "status": "REVIEW",
+      "status": "IN_PROGRESS",
       "dependencies": [
         "PK-97"
       ],
@@ -5026,10 +5026,15 @@
         "ci_run": null
       },
       "pr": 106,
-      "review": null,
+      "review": {
+        "verdict": "reject",
+        "by": "code-reviewer",
+        "notes": "REQUEST_CHANGES: blocker load_synthetic_export fakes ADR-007 declaration; should-fix mutant asserts, EUR exclusion reason, storage shift, spec bodies, INDEX row anchoring, bp_pilot input table, Excel COM cleanup, dead C build, answer-key gaps, collation, capacity note",
+        "ts": "2026-12-01T23:34:50Z"
+      },
       "blocked_by": null,
       "created": "2026-12-01T19:58:46Z",
-      "updated": "2026-12-01T23:04:14Z",
+      "updated": "2026-12-01T23:34:51Z",
       "notes": [
         {
           "ts": "2026-12-01T22:14:44Z",
@@ -5038,6 +5043,10 @@
         {
           "ts": "2026-12-01T23:04:14Z",
           "note": "PR #106"
+        },
+        {
+          "ts": "2026-12-01T23:34:50Z",
+          "note": "review rejected: REQUEST_CHANGES: blocker load_synthetic_export fakes ADR-007 declaration; should-fix mutant asserts, EUR exclusion reason, storage shift, spec bodies, INDEX row anchoring, bp_pilot input table, Excel COM cleanup, dead C build, answer-key gaps, collation, capacity note"
         }
       ]
     },
