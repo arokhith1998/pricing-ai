@@ -545,3 +545,5 @@
 {"ts": "2026-12-01T20:39:59Z", "event": "status", "task": "PK-120", "agent": "web-engineer", "detail": "BACKLOG -> READY"}
 {"ts": "2026-12-01T20:40:01Z", "event": "status", "task": "PK-120", "agent": "web-engineer", "detail": "READY -> ASSIGNED: claimed 7 path(s)"}
 {"ts": "2026-12-01T20:40:01Z", "event": "status", "task": "PK-120", "agent": "web-engineer", "detail": "ASSIGNED -> IN_PROGRESS"}
+{"ts": "2026-12-01T20:46:15Z", "event": "status", "task": "PK-120", "agent": "web-engineer", "detail": "IN_PROGRESS -> REVIEW: PR #104"}
+{"ts": "2026-12-01T20:47:09Z", "event": "status", "task": "PK-120", "agent": "web-engineer", "detail": "REVIEW -> QA: review approve"}

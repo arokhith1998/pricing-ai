@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-12-01T20:40:01Z",
+  "updated": "2026-12-01T20:47:09Z",
   "config": {
     "max_concurrent": 4
   },
@@ -5093,7 +5093,7 @@
       "id": "PK-120",
       "title": "Demo gains the in-development API connection and dashboard scene; 68-second video; F21 follow-on wording",
       "agent": "web-engineer",
-      "status": "IN_PROGRESS",
+      "status": "QA",
       "dependencies": [],
       "owns": [
         "web/src/app/demo",
@@ -5114,15 +5114,28 @@
         "required": [],
         "ci_run": null
       },
-      "pr": null,
-      "review": null,
+      "pr": 104,
+      "review": {
+        "verdict": "approve",
+        "by": "code-reviewer",
+        "notes": "lead-approved scope extension: demo link text in web/src/app/page.tsx, web/src/app/audit/page.tsx, web/test/landing-page.test.ts",
+        "ts": "2026-12-01T20:47:09Z"
+      },
       "blocked_by": null,
       "created": "2026-12-01T20:39:58Z",
-      "updated": "2026-12-01T20:40:01Z",
+      "updated": "2026-12-01T20:47:09Z",
       "notes": [
         {
           "ts": "2026-12-01T20:40:01Z",
           "note": "claimed 7 path(s)"
+        },
+        {
+          "ts": "2026-12-01T20:46:15Z",
+          "note": "PR #104"
+        },
+        {
+          "ts": "2026-12-01T20:47:09Z",
+          "note": "review approve"
         }
       ]
     }

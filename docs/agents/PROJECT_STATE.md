@@ -6,12 +6,8 @@
 
 Objective: Stand up the multi-agent engineering org and prove it on a real task
 Sprint: 2026-08-29 agent-org phase 1
-Active work: 1/4
-Updated: 2026-12-01T20:40:01Z
-
-## IN_PROGRESS
-- **PK-120** Demo gains the in-development API connection and dashboard scene; 68-second video; F21 follow-on wording  (web-engineer)
-  - owns: web/src/app/demo, web/src/components/AuditDemoPlayer.tsx, web/public/demo, web/test/audit-demo.test.ts, web/test/demo-video-text.test.ts, web/src/lib/audit-offer.ts#follow_on, web/test/audit-page.test.ts
+Active work: 0/4
+Updated: 2026-12-01T20:47:09Z
 
 ## REVIEW
 - **PK-17** Publish a platform census of target accounts  (market-sizing-analyst, PR #62)
@@ -26,6 +22,10 @@ Updated: 2026-12-01T20:40:01Z
   - owns: docs/legal/one-page-mutual-nda-data-addendum.md
 - **PK-89** Hotfix: add stripe and chargebee to the web SOURCE_SYSTEMS union so main's web CI is green  (web-engineer, PR #92)
   - owns: web/src/lib/salesforce-adapter.ts
+
+## QA
+- **PK-120** Demo gains the in-development API connection and dashboard scene; 68-second video; F21 follow-on wording  (web-engineer, PR #104)
+  - owns: web/src/app/demo, web/src/components/AuditDemoPlayer.tsx, web/public/demo, web/test/audit-demo.test.ts, web/test/demo-video-text.test.ts, web/src/lib/audit-offer.ts#follow_on, web/test/audit-page.test.ts
 
 ## READY
 - **PK-114** Contact page and pricing footers follow the two sheet tabs: audit-first wording, band only on deal-guidance tiers  (web-engineer, deps PK-112,PK-113)
