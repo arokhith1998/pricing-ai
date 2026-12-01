@@ -7,11 +7,9 @@
 Objective: Stand up the multi-agent engineering org and prove it on a real task
 Sprint: 2026-08-29 agent-org phase 1
 Active work: 0/4
-Updated: 2026-12-01T20:22:40Z
+Updated: 2026-12-01T20:31:58Z
 
 ## REVIEW
-- **PK-119** Immersive audit demo on the site: 60-second Figma recording with chapter player, audit plus follow-on subscription (F20)  (web-engineer, PR #103)
-  - owns: web/src/app/demo, web/src/components/AuditDemoPlayer.tsx, web/public/demo, web/test/audit-demo.test.ts, web/src/app/page.tsx#demo_link, web/src/app/audit/page.tsx#demo_link, web/src/app/sitemap.ts#demo
 - **PK-17** Publish a platform census of target accounts  (market-sizing-analyst, PR #62)
   - owns: vault/Competitive/2026-11-07-platform-census-and-ai-native-sizing.md
 - **PK-18** Add the pricing-surface interview module  (customer-success, PR #62)
@@ -171,6 +169,7 @@ Updated: 2026-12-01T20:22:40Z
 - **PK-113** Website follows the two sheet tabs: AI pricing bottleneck positioning, 14-day audit offer, calculator entry  (web-engineer, PR #99)
 - **PK-116** Cut the site to one offer: two-item nav, /pricing to /audit, short /audit and /contact, consistent trust and legal pages  (web-engineer, PR #100)
 - **PK-117** Headline and booking link per F18  (web-engineer, PR #101)
+- **PK-119** Immersive audit demo on the site: 60-second Figma recording with chapter player, audit plus follow-on subscription (F20)  (web-engineer, PR #103)
 - **PK-12** Close the PK-9 review nits: competitor-watch Terms anchor, stale checklist line, seed-deck credential  (web-engineer, PR #85, deps PK-9)
 - **PK-14** Close the asserted-not-computed claims found by the PK-11 audit  (web-engineer, PR #81, deps PK-11)
 - **PK-15** Win model: constrain P(win) to be non-decreasing in discount so guidance never says a smaller discount wins more  (ai-engineer, PR #68)

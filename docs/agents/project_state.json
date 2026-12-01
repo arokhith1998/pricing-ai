@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-12-01T20:22:40Z",
+  "updated": "2026-12-01T20:31:58Z",
   "config": {
     "max_concurrent": 4
   },
@@ -5036,17 +5036,9 @@
       "id": "PK-119",
       "title": "Immersive audit demo on the site: 60-second Figma recording with chapter player, audit plus follow-on subscription (F20)",
       "agent": "web-engineer",
-      "status": "REVIEW",
+      "status": "DONE",
       "dependencies": [],
-      "owns": [
-        "web/src/app/demo",
-        "web/src/components/AuditDemoPlayer.tsx",
-        "web/public/demo",
-        "web/test/audit-demo.test.ts",
-        "web/src/app/page.tsx#demo_link",
-        "web/src/app/audit/page.tsx#demo_link",
-        "web/src/app/sitemap.ts#demo"
-      ],
+      "owns": [],
       "branch": "agent/web-engineer/PK-119",
       "worktree": ".claude/worktrees/PK-119",
       "acceptance": [
@@ -5056,13 +5048,18 @@
       ],
       "tests": {
         "required": [],
-        "ci_run": null
+        "ci_run": "46738263159"
       },
       "pr": 103,
-      "review": null,
+      "review": {
+        "verdict": "approve-with-nits",
+        "by": "code-reviewer",
+        "notes": "re-review 5b3543e: one-line caption fix applied by lead; audit-offer.ts#follow_on edit approved by lead as claim extension; fullscreen controls outside stage is a follow-up",
+        "ts": "2026-12-01T20:29:19Z"
+      },
       "blocked_by": null,
       "created": "2026-12-01T20:07:19Z",
-      "updated": "2026-12-01T20:19:24Z",
+      "updated": "2026-12-01T20:31:58Z",
       "notes": [
         {
           "ts": "2026-12-01T20:07:21Z",
@@ -5071,8 +5068,26 @@
         {
           "ts": "2026-12-01T20:19:24Z",
           "note": "PR #103"
+        },
+        {
+          "ts": "2026-12-01T20:29:19Z",
+          "note": "review approve-with-nits"
+        },
+        {
+          "ts": "2026-12-01T20:31:49Z",
+          "note": "CI run 46738263159"
+        },
+        {
+          "ts": "2026-12-01T20:31:57Z",
+          "note": "merged as 07fee83, human-approved by product owner"
         }
-      ]
+      ],
+      "merge_commit": "07fee83",
+      "human_approval": {
+        "approved": true,
+        "approver": "product owner",
+        "ts": "2026-12-01T20:31:57Z"
+      }
     }
   ]
 }
