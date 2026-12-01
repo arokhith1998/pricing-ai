@@ -530,3 +530,5 @@
 {"ts": "2026-12-01T20:07:22Z", "event": "status", "task": "PK-119", "agent": "web-engineer", "detail": "ASSIGNED -> IN_PROGRESS"}
 {"ts": "2026-12-01T20:09:01Z", "event": "status", "task": "PK-97", "agent": "customer-success", "detail": "REVIEW -> REWORK_REQUIRED: review rejected: third review 94aafd6: chk_keymap still an identity; ac_revenue_less_a3 double-subtracts applied credit notes"}
 {"ts": "2026-12-01T20:09:02Z", "event": "status", "task": "PK-97", "agent": "customer-success", "detail": "REWORK_REQUIRED -> IN_PROGRESS"}
+{"ts": "2026-12-01T20:10:59Z", "event": "status", "task": "PK-97", "agent": "customer-success", "detail": "IN_PROGRESS -> REVIEW: PR #102"}
+{"ts": "2026-12-01T20:12:20Z", "event": "status", "task": "PK-97", "agent": "customer-success", "detail": "REVIEW -> QA: review approve-with-nits"}
