@@ -129,8 +129,9 @@ flag column, so SUMIFS and SUMPRODUCT never meet text.
 | `rev_plan` | L | text | plan or price name |
 | `rev_line_type` | M | enum | `recurring`, `usage`, `one_time`, `setup` |
 
-Other inputs: `crn_account_id`, `crn_date`, `crn_amount` (money, positive), `crn_reason`
-(`Inputs_Credits`); `am_account_id`, `am_customer_code` (`Inputs_AccountMap`); `drv_account_id`,
+Other inputs: `crn_account_id`, `crn_date`, `crn_amount` (money, positive), `crn_reason`, `crn_note_type`
+(enum: `refund`, `credit_note_applied`, `credit_note_unapplied`) (`Inputs_Credits`; an applied credit note
+is the one the billing export already nets into `credit_amount` and `invoiced_amount`, data request A1); `am_account_id`, `am_customer_code` (`Inputs_AccountMap`); `drv_account_id`,
 `drv_month` (date, first of month), `drv_amount` (count, the customer's own unit), `drv_unit` (text, cell)
 (`Inputs_Driver`); `cust_account_id`, `cust_pilot_ended`, `cust_pilot_converted` (text, flag, flag)
 (`Inputs_Customers`, used by F-16); `st_name`, `st_platform_fee` (money per month), `st_allowance`
@@ -184,6 +185,7 @@ if not stated).
 | `book_currency` | `Calc_Book`, cell | text | currency with the most billing-ok periods, from billing rows only; `currency_tie` on a tie |
 | `cost_cov_start`, `cost_cov_end` | cell | date | earliest `cost_start` and latest `cost_end` over hygiene-ok rows |
 | `win_start`, `win_end`, `recent_start` | cell | date | earliest `bp_start` and latest `bp_end` over aligned periods; first day of the third calendar month ending at `win_end` |
+| `win_end_billing` | cell | date | latest `bp_end` over billing-ok periods, used by the revenue-only formulas (F-16) when the declaration is absent |
 | `book_valid_cost` | cell | money | hygiene-ok cost in the book currency |
 | `book_placed_direct`, `book_placed_alloc` | cell | money | cost placed in account-periods, measured on `Calc_Period` and `Calc_Alloc` (not on `Calc_Cost`) |
 | `book_unalloc_cost`, `book_unalloc_pool_longperiod`, `book_excluded_cost` | cell | money | unallocated line from cost rows; pool cost diverted to the unallocated line because the account's period is longer than one month (reason `pool_cost_period_not_monthly`); counted exclusions after hygiene. The unallocated line in the readout is the first two added |
@@ -265,7 +267,7 @@ suffix `_alt`, built only when `alloc_alt_confirmed` is TRUE.
 | `ac_cost_rank`, `ac_revenue_rank`, `ac_decile` | count | 1 is highest; cost decile 1 to 10 |
 | `ac_cost_tail`, `ac_rev_middle` | flag | in the costliest tenth; revenue rank between the 25th and 75th percentile of accounts |
 | `ac_neg`, `ac_neg_periods`, `ac_persistent`, `ac_recent_result`, `ac_neg_recent` | flag, count, flag, money, flag | F-14 |
-| `ac_a3_amount`, `ac_a3_flag`, `ac_revenue_less_a3` | money, flag, money | A3 credit notes and refunds dated in the window; any such amount; revenue less A3, shown beside the result, revenue-only (F-09) |
+| `ac_a3_amount`, `ac_a3_applied`, `ac_a3_flag`, `ac_revenue_less_a3` | money, money, flag, money | A3 refunds plus unapplied credit notes dated in the window (applied credit notes are already out of revenue and are only displayed as `ac_a3_applied`); any such amount; revenue less those, shown beside the result, revenue-only (F-09) |
 | `ac_cv`, `ac_max_swing` | ratio | bill variation (F-16) |
 | `ac_be_scored` | flag | break-even shape is one of `break_even`, `price_above_cost`, `negative_at_any_usage` |
 | `ac_units`, `ac_units_pm`, `ac_cpu` | count, count, money | metered units over aligned periods; per month (blank if none); attributed cost per unit |
@@ -288,8 +290,9 @@ fields it is logged under, and the planned function. Method-log fields are the r
 ID (assigned at the audit, ML-001 onward), Date and audit slug, Step, Rule in words, Formula, Inputs,
 Judgement call, Alternative considered, Sensitivity, Basis label, Time taken, Candidate software
 function, Failure or surprise. Every entry is logged under at least Step, Rule in words, Formula,
-Inputs, Basis label and Candidate software function; entries with a judgement are also logged under
-Judgement call and Alternative considered. Basis label is `declared_cost` for every revenue-less-cost
+Basis label and Candidate software function, and under Inputs wherever the inputs are not obvious from the
+formula's named ranges (each named range is defined in section 4 with its sheet); entries with a
+judgement are also logged under Judgement call and Alternative considered. Basis label is `declared_cost` for every revenue-less-cost
 entry and `revenue-only` for the others.
 
 Planned functions are pure, no I/O, Decimal to the cent, returning `{method, status, reasons, values}`
@@ -655,7 +658,7 @@ book_unalloc_cost    = SUMIFS(cc_amount, cc_class, "unallocated", cc_cur, book_c
 book_excluded_cost   = SUMIFS(cc_amount, cc_class, "excluded", cc_hy_ok, TRUE, cc_cur, book_currency)
 book_recon_gap       = book_valid_cost - (book_placed_direct + book_placed_alloc
                                           + book_unalloc_cost + book_excluded_cost)
-book_recon_ok        = ABS(book_recon_gap) <= 0.005 * COUNTIFS(al_rank, 1, al_pool_total, ">0")
+book_recon_ok        = ABS(ROUND(book_recon_gap, 6)) <= 0.005 * COUNTIFS(al_rank, 1, al_pool_total, ">0")
 book_unalloc_share   = IF(book_valid_cost = 0, "", book_unalloc_cost / book_valid_cost)
 book_alloc_share     = IF(book_valid_cost = 0, "", book_placed_alloc / book_valid_cost)
 book_attr_coverage   = IF(book_valid_cost = 0, "", (book_placed_direct + book_placed_alloc) / book_valid_cost)
@@ -702,7 +705,12 @@ ac_band        = IF(ac_periods = 0, "not_scored",
 ac_last_start  = MAXIFS(bp_start, bp_account, ac_id, bp_aligned, TRUE)
 ac_plan        = INDEX(bp_plan, MATCH(1, (bp_account = ac_id) * (bp_start = ac_last_start), 0))
 win_start      = MINIFS(bp_start, bp_aligned, TRUE)
-ac_a3_amount   = SUMIFS(crn_amount, crn_account_id, ac_id, crn_date, ">=" & win_start, crn_date, "<=" & win_end)
+ac_a3_amount   = SUMIFS(crn_amount, crn_account_id, ac_id, crn_note_type, "refund",
+                        crn_date, ">=" & win_start, crn_date, "<=" & win_end)
+                 + SUMIFS(crn_amount, crn_account_id, ac_id, crn_note_type, "credit_note_unapplied",
+                          crn_date, ">=" & win_start, crn_date, "<=" & win_end)
+ac_a3_applied  = SUMIFS(crn_amount, crn_account_id, ac_id, crn_note_type, "credit_note_applied",
+                        crn_date, ">=" & win_start, crn_date, "<=" & win_end)   (display only, never subtracted)
 ac_a3_flag     = (ac_a3_amount > 0)
 ac_revenue_less_a3 = ac_revenue - ac_a3_amount
 book_scored    = COUNTIF(ac_periods, ">0")
@@ -757,9 +765,17 @@ ck_amt    = IF(ISERROR(SEARCH(",", cost_amount)) * ISERROR(SEARCH("$", cost_amou
 ck_mapped_total   = SUMPRODUCT(ck_in_map * ck_amt)                       (all currencies, all rows read)
 ck_mapped_placed  = SUM(bp_direct_cost)                                  (direct cost placed, on Calc_Period)
 ck_mapped_not_placed = SUMPRODUCT(ck_in_map * (cc_class <> "in_customer_period") * ck_amt)
-                       (direct cost excluded, by cc_flag or cc_hy_flag, or unallocated with reason
-                        account_has_no_billing_rows; listed by reason)
-chk_keymap = (ABS(ck_mapped_total - (ck_mapped_placed + ck_mapped_not_placed)) <= 0.005)
+                       (mapped cost not placed: excluded or hygiene-excluded, listed by reason, or unallocated)
+chk_keymap_total = (ABS(ck_mapped_total - (ck_mapped_placed + ck_mapped_not_placed)) <= 0.005)
+
+Inputs-only no-billing-rows test (Inputs_Cost, KeyMap, Inputs_Revenue; no cc_* or bp_* column):
+ck_acct       = IF(customer_key_type = "source_record_id", customer_key,
+                   IFERROR(INDEX(map_source_record_id,
+                                 MATCH(1, (map_customer_key_type = customer_key_type)
+                                          * (map_customer_key = customer_key), 0)), ""))
+ck_no_billing = AND(ck_in_map, COUNTIF(rev_account_id, ck_acct) = 0)
+chk_keymap_dest = (SUMPRODUCT(ck_in_map * (cc_class = "unallocated") * (1 - ck_no_billing) * ck_amt) = 0)
+chk_keymap    = AND(chk_keymap_total, chk_keymap_dest)
 
 Stated totals, like with like (the customer's own figures; tolerance p_recon_tolerance):
 chk_revenue_stated  = (ABS(SUMIFS(bp_invoiced, bp_currency, book_currency, bp_billing_ok, TRUE)
@@ -774,9 +790,12 @@ chk_cloud_stated    = (ABS(SUMIFS(cc_amount, cc_hy_ok, TRUE, cc_cur, book_curren
   only when stated. Valid (duplicate-free) cost is compared with the bill; collapsed duplicate copies are
   not added back. Hygiene-excluded dollars (for example vendor credits) are shown beside each stated-total
   check so the reader sees the cause of any gap. A combined stated total, if that is all the customer
-  has, is compared with the sum of the two valid-cost figures. `chk_keymap` states: cost whose key is in
-  the declared key map equals direct cost placed plus direct cost excluded (with reasons) plus mapped
-  cost whose account has no billing rows. Day 12 adds a PivotTable on `Inputs_*` that reproduces the
+  has, is compared with the sum of the two valid-cost figures. `chk_keymap` has two parts, both must be
+  TRUE. `chk_keymap_total`: cost whose key is in the declared key map equals mapped cost placed plus
+  mapped cost not placed (excluded or unallocated, listed by reason). `chk_keymap_dest`: no mapped cost
+  whose account has billing rows (by the inputs-only test `ck_no_billing`) sits in the unallocated class,
+  so keyed cost wrongly sent to unallocated fails it. A mapped key that maps to two accounts, or a
+  workbook without the declaration, also fails it, which is intended (the map is refused). Day 12 adds a PivotTable on `Inputs_*` that reproduces the
   headline sentence's figures; the slide must equal the sheet.
 - **Candidate software function:** `reconcile_totals` (proposed here, planned, PK-102; also the PK-103
   known-answer test target). Basis label `declared_cost` for cost checks, `revenue-only` for revenue checks.
@@ -1039,15 +1058,17 @@ pilot_share   = IF(SUMIFS(bp_revenue, bp_billing_ok, TRUE, bp_currency, book_cur
 conversion_rate = IF(COUNTIF(cust_pilot_ended, TRUE) = 0, "not_provided",
                      COUNTIFS(cust_pilot_ended, TRUE, cust_pilot_converted, TRUE) / COUNTIF(cust_pilot_ended, TRUE))
 arr_restated  = 12 * SUMPRODUCT(bp_billing_ok * (bp_currency = book_currency) * (bp_pilot = "recurring")
-                       * (bp_start <= win_end) * (bp_end >= DATE(YEAR(win_end), MONTH(win_end), 1))
+                       * (bp_start <= win_end_billing)
+                       * (bp_end >= DATE(YEAR(win_end_billing), MONTH(win_end_billing), 1))
                        * bp_recurring_fee / bp_n)
 arr_reported  = 12 * SUMPRODUCT(bp_billing_ok * (bp_currency = book_currency)
-                       * (bp_start <= win_end) * (bp_end >= DATE(YEAR(win_end), MONTH(win_end), 1))
+                       * (bp_start <= win_end_billing)
+                       * (bp_end >= DATE(YEAR(win_end_billing), MONTH(win_end_billing), 1))
                        * bp_recurring_fee / bp_n)
 ```
 
-  Here `win_end` is the latest `bp_end` over billing-ok periods when the declaration is absent
-  (`MAXIFS(bp_end, bp_billing_ok, TRUE)`), so these two cells do not need a declaration.
+  `win_end_billing = MAXIFS(bp_end, bp_billing_ok, TRUE)` is its own named cell (section 4.4), so these
+  two cells do not need a declaration.
 
   Re-pricing, one `Inputs_Structure` row per structure `s` (`st_platform_fee`, `st_allowance`,
   `st_overage_rate`, `st_commit`, `st_cap`, all per month; blank commit and cap mean none). Per

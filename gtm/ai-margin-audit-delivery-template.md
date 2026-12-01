@@ -169,10 +169,12 @@ issued.
   absent cost is not read as zero.
 - Refunds and credit notes: {{refund_periods}} periods with a negative invoiced amount were left out, and
   credit notes for those accounts total {{refund_credit_notes}}, revenue-only, no cost basis applies.
-- Credit notes and refunds in the window: {{a3_flagged_accounts}} accounts have credit-note or refund
-  amounts dated inside the window, totalling {{a3_total}}, revenue-only, no cost basis applies. The
-  revenue used for every result is as invoiced (already after credits). For each flagged account the
-  tables show "revenue less credit notes and refunds" beside the result, so you can see the effect.
+- Credit notes and refunds in the window: {{a3_flagged_accounts}} accounts have refunds or unapplied
+  credit notes dated inside the window, totalling {{a3_total}}, revenue-only, no cost basis applies.
+  Credit notes already applied to an invoice ({{a3_applied_total}}, revenue-only, no cost basis applies)
+  are already out of revenue, so they are not subtracted again. The revenue used for every result is as
+  invoiced (already after applied credits). For each flagged account the tables show "revenue less
+  refunds and unapplied credit notes" beside the result, so you can see the effect.
 - Items excluded for definition reasons: {{excluded_items}} (for example one-time and setup fees, tax,
   provider and payment processing fees, which are not cost of goods).
 
@@ -198,7 +200,7 @@ Basis: contribution margin, customer-supplied cost basis. One row per scored acc
 window, shown under the customer code from your account table. Direct and allocated cost are separate
 columns. Unallocated cost is not in this table.
 
-| Customer code | Plan | Months active | Revenue | Revenue less credit notes and refunds | Direct cost | Allocated cost | Attributed cost (direct plus allocated) | Contribution margin, customer-supplied cost basis | Percent of revenue, contribution margin, customer-supplied cost basis | Allocated share of attributed cost, contribution margin, customer-supplied cost basis | Attribution confidence | Health band | Uncertain? |
+| Customer code | Plan | Months active | Revenue | Revenue less refunds and unapplied credit notes | Direct cost | Allocated cost | Attributed cost (direct plus allocated) | Contribution margin, customer-supplied cost basis | Percent of revenue, contribution margin, customer-supplied cost basis | Allocated share of attributed cost, contribution margin, customer-supplied cost basis | Attribution confidence | Health band | Uncertain? |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | {{customer_code}} | {{plan}} | {{months_active}} | {{revenue}}, revenue-only, no cost basis applies | {{revenue_less_a3}}, revenue-only, no cost basis applies ({{a3_flag}}) | {{direct_cost_row}}, contribution margin, customer-supplied cost basis | {{allocated_cost_row}}, contribution margin, customer-supplied cost basis | {{attributed_cost_row}}, contribution margin, customer-supplied cost basis | {{cm_row}}, contribution margin, customer-supplied cost basis | {{cm_pct_row}}, contribution margin, customer-supplied cost basis | {{allocated_share_row}}, contribution margin, customer-supplied cost basis | {{direct_or_allocated}} | {{health_band}} | {{uncertain_flag}} |
 
@@ -294,7 +296,7 @@ month. Direct and allocated cost are used as attributed. Unallocated cost is out
 Basis: contribution margin, customer-supplied cost basis. Accounts whose attributed cost exceeded
 revenue over the window, and those negative over the last three calendar months of the window.
 
-| Customer code | Plan | Discount | Usage pattern | Attributed cost | Revenue | Revenue less credit notes and refunds | Contribution margin, customer-supplied cost basis | Negative in every aligned period? | Negative in the last three months? | Attribution confidence | Driver of the gap | Stays negative under the alternative allocation? |
+| Customer code | Plan | Discount | Usage pattern | Attributed cost | Revenue | Revenue less refunds and unapplied credit notes | Contribution margin, customer-supplied cost basis | Negative in every aligned period? | Negative in the last three months? | Attribution confidence | Driver of the gap | Stays negative under the alternative allocation? |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | {{customer_code}} | {{plan}} | {{discount_share}}, revenue-only, no cost basis applies | {{usage_pattern}} | {{attributed_cost_row}}, contribution margin, customer-supplied cost basis | {{revenue}}, revenue-only, no cost basis applies | {{revenue_less_a3}}, revenue-only, no cost basis applies ({{a3_flag}}) | {{cm_row}}, contribution margin, customer-supplied cost basis | {{persistent}} | {{negative_recent}} | {{direct_or_allocated}} | {{driver}} | {{stays_negative}} |
 
