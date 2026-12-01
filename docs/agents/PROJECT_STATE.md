@@ -6,8 +6,12 @@
 
 Objective: Stand up the multi-agent engineering org and prove it on a real task
 Sprint: 2026-08-29 agent-org phase 1
-Active work: 0/4
-Updated: 2026-12-01T20:31:58Z
+Active work: 1/4
+Updated: 2026-12-01T20:40:01Z
+
+## IN_PROGRESS
+- **PK-120** Demo gains the in-development API connection and dashboard scene; 68-second video; F21 follow-on wording  (web-engineer)
+  - owns: web/src/app/demo, web/src/components/AuditDemoPlayer.tsx, web/public/demo, web/test/audit-demo.test.ts, web/test/demo-video-text.test.ts, web/src/lib/audit-offer.ts#follow_on, web/test/audit-page.test.ts
 
 ## REVIEW
 - **PK-17** Publish a platform census of target accounts  (market-sizing-analyst, PR #62)

@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-12-01T20:31:58Z",
+  "updated": "2026-12-01T20:40:01Z",
   "config": {
     "max_concurrent": 4
   },
@@ -5088,6 +5088,43 @@
         "approver": "product owner",
         "ts": "2026-12-01T20:31:57Z"
       }
+    },
+    {
+      "id": "PK-120",
+      "title": "Demo gains the in-development API connection and dashboard scene; 68-second video; F21 follow-on wording",
+      "agent": "web-engineer",
+      "status": "IN_PROGRESS",
+      "dependencies": [],
+      "owns": [
+        "web/src/app/demo",
+        "web/src/components/AuditDemoPlayer.tsx",
+        "web/public/demo",
+        "web/test/audit-demo.test.ts",
+        "web/test/demo-video-text.test.ts",
+        "web/src/lib/audit-offer.ts#follow_on",
+        "web/test/audit-page.test.ts"
+      ],
+      "branch": "agent/web-engineer/PK-120",
+      "worktree": ".claude/worktrees/PK-120",
+      "acceptance": [
+        "chapters match the 68-second render, including the in-development chapter at 56 s and the call to action at 64 s",
+        "F21 wording on /demo and /audit; the in-development scene is labelled as not yet available everywhere it appears; video-text manifest updated and guarded; no em dashes; ADR-006 wording"
+      ],
+      "tests": {
+        "required": [],
+        "ci_run": null
+      },
+      "pr": null,
+      "review": null,
+      "blocked_by": null,
+      "created": "2026-12-01T20:39:58Z",
+      "updated": "2026-12-01T20:40:01Z",
+      "notes": [
+        {
+          "ts": "2026-12-01T20:40:01Z",
+          "note": "claimed 7 path(s)"
+        }
+      ]
     }
   ]
 }

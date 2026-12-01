@@ -541,3 +541,7 @@
 {"ts": "2026-12-01T20:31:49Z", "event": "status", "task": "PK-119", "agent": "web-engineer", "detail": "QA -> APPROVED: CI run 46738263159"}
 {"ts": "2026-12-01T20:31:57Z", "event": "status", "task": "PK-119", "agent": "web-engineer", "detail": "APPROVED -> MERGED: merged as 07fee83, human-approved by product owner"}
 {"ts": "2026-12-01T20:31:58Z", "event": "status", "task": "PK-119", "agent": "web-engineer", "detail": "MERGED -> DONE"}
+{"ts": "2026-12-01T20:39:58Z", "event": "add", "task": "PK-120", "agent": "web-engineer", "detail": "Demo gains the in-development API connection and dashboard scene; 68-second video; F21 follow-on wording"}
+{"ts": "2026-12-01T20:39:59Z", "event": "status", "task": "PK-120", "agent": "web-engineer", "detail": "BACKLOG -> READY"}
+{"ts": "2026-12-01T20:40:01Z", "event": "status", "task": "PK-120", "agent": "web-engineer", "detail": "READY -> ASSIGNED: claimed 7 path(s)"}
+{"ts": "2026-12-01T20:40:01Z", "event": "status", "task": "PK-120", "agent": "web-engineer", "detail": "ASSIGNED -> IN_PROGRESS"}
