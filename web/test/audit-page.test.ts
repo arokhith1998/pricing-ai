@@ -119,10 +119,11 @@ describe("/audit", () => {
 
   it("has one button, the booking label and constant", () => {
     const { container } = renderText();
+    // PK-119: one quiet text link to /demo sits under the headline; the booking button is still the only button.
     const links = [...container.querySelectorAll("main a")];
-    expect(links).toHaveLength(1);
-    expect(links[0].textContent).toBe(BOOKING_LABEL);
-    expect(links[0].getAttribute("href")).toBe(BOOKING_URL);
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["/demo", BOOKING_URL]);
+    expect(links[0].textContent).toBe("Watch the 60-second demo");
+    expect(links[1].textContent).toBe(BOOKING_LABEL);
   });
 
   it("dropped the six questions, twelve deliverables, gate, credit terms and Request the audit", () => {

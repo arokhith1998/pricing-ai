@@ -130,7 +130,7 @@ describe("unlinked routes", () => {
 describe("sitemap", () => {
   it("lists only the linked pages", () => {
     const urls = sitemap().map((e) => e.url.replace("https://www.pricekeel.com", ""));
-    expect(urls).toEqual(["/", "/audit", "/contact", "/trust", "/privacy", "/terms"]);
+    expect(urls).toEqual(["/", "/audit", "/demo", "/contact", "/trust", "/privacy", "/terms"]);
     for (const gone of ["/pricing", "/sample", "/calculator", "/blog", "/methodology", "/crm", "/upload", "/subprocessors", "/licenses"]) {
       expect(urls.some((u) => u.startsWith(gone)), gone).toBe(false);
     }

@@ -9,6 +9,7 @@ const BASE = "https://www.pricekeel.com";
 export const SITEMAP_PATHS: { path: string; priority: number }[] = [
   { path: "/", priority: 1 },
   { path: "/audit", priority: 0.9 },
+  { path: "/demo", priority: 0.8 },
   { path: "/contact", priority: 0.7 },
   { path: "/trust", priority: 0.5 },
   { path: "/privacy", priority: 0.3 },
