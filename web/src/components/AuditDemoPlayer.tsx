@@ -147,7 +147,7 @@ export default function AuditDemoPlayer() {
           onClick={toggle}
           className="aspect-video w-full bg-black"
         />
-        <span className="pk-micro absolute left-3 top-3 rounded-full border border-control bg-black/70 px-3 py-1 text-fg">
+        <span className="pk-micro absolute right-3 top-3 rounded-full border border-control bg-black/70 px-3 py-1 text-fg">
           {DEMO_SYNTHETIC_LABEL}
         </span>
         {!playing && !failed ? (
