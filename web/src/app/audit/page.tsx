@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Button, Eyebrow, PageHeader, Section } from "@/components/ui";
 import { pageMetadata } from "@/lib/page-metadata";
 import { AUDIT_DAYS, AUDIT_DELIVERY_GUARANTEE, AUDIT_FOLLOW_ON, AUDIT_PRICE, COST_BASIS_LABEL } from "@/lib/audit-offer";
@@ -48,6 +49,11 @@ export default function AuditPage() {
     <main id="main" tabIndex={-1} className="outline-none">
       <Section>
         <PageHeader title="Find which customers cost you more than they pay." />
+        <p className="pk-body m-0 mt-3">
+          <Link href="/demo" className="text-teal underline-offset-4 hover:underline">
+            Watch the 60-second demo
+          </Link>
+        </p>
       </Section>
 
       <Section band="band" labelledBy="get-h">

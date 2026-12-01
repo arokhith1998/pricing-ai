@@ -9,6 +9,7 @@ import { createElement } from "react";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { AUDIT_FOLLOW_ON } from "@/lib/audit-offer";
 import AuditPage, { dynamic, metadata } from "@/app/audit/page";
 import { BOOKING_LABEL, BOOKING_URL } from "@/lib/site-nav";
 import { DECLARED_LABEL, marginViolations, stringLiterals } from "./cost-basis-guard";
@@ -94,7 +95,7 @@ describe("/audit", () => {
       "If we do not deliver the 14-day readout, you pay nothing.",
     );
     expect(container.querySelector('[data-testid="follow-on"]')?.textContent).toBe(
-      "An ongoing subscription is available after the audit, priced with you.",
+      AUDIT_FOLLOW_ON,
     );
     expect(text).toContain("We recommend, you decide; we do not promise recovered revenue.");
     expect(
@@ -103,8 +104,9 @@ describe("/audit", () => {
         ?.closest("section")
         ?.contains(container.querySelector('[data-testid="delivery-guarantee"]')),
     ).toBe(true);
-    // The only dollar figure is the fee; the subscription has none.
-    expect(new Set(text.match(/\$[\d,.]+[KMB]?/g) ?? [])).toEqual(new Set(["$7,500"]));
+    // F20: the only dollar figures are the fee and the follow-on subscription.
+    expect(new Set(text.match(/\$[\d,.]+[KMB]?/g) ?? [])).toEqual(new Set(["$7,500", "$2,500"]));
+    expect(AUDIT_FOLLOW_ON).toContain("$2,500 a month");
   });
 
   it("states who it is for and the readiness line", () => {
@@ -119,10 +121,11 @@ describe("/audit", () => {
 
   it("has one button, the booking label and constant", () => {
     const { container } = renderText();
+    // PK-119: one quiet text link to /demo sits under the headline; the booking button is still the only button.
     const links = [...container.querySelectorAll("main a")];
-    expect(links).toHaveLength(1);
-    expect(links[0].textContent).toBe(BOOKING_LABEL);
-    expect(links[0].getAttribute("href")).toBe(BOOKING_URL);
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["/demo", BOOKING_URL]);
+    expect(links[0].textContent).toBe("Watch the 60-second demo");
+    expect(links[1].textContent).toBe(BOOKING_LABEL);
   });
 
   it("dropped the six questions, twelve deliverables, gate, credit terms and Request the audit", () => {

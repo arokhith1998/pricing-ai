@@ -5,10 +5,12 @@
 // starts the day the files arrive and check out, not at signature.
 export const AUDIT_PRICE = "$7,500";
 export const AUDIT_DAYS = 14;
-// F16: a delivery guarantee only, never an outcome guarantee. The follow-on
-// subscription is offered after the readout and its price is not published.
+// F16: a delivery guarantee only, never an outcome guarantee.
+// F20 (2026-12-01): the follow-on subscription price is public.
 export const AUDIT_DELIVERY_GUARANTEE = "If we do not deliver the 14-day readout, you pay nothing.";
-export const AUDIT_FOLLOW_ON = "An ongoing subscription is available after the audit, priced with you.";
+export const FOLLOW_ON_PRICE = 2500;
+export const FOLLOW_ON_PRICE_TEXT = `$${FOLLOW_ON_PRICE.toLocaleString("en-US")}`;
+export const AUDIT_FOLLOW_ON = `After the audit, ${FOLLOW_ON_PRICE_TEXT} a month keeps your per-customer view current on fresh exports and re-measures at 60 to 90 days. A hand-run service, not a software login. No audit-fee credit on the first two audits.`;
 export const AUDIT_PRICE_LINE = `${AUDIT_PRICE} fixed, paid upfront`;
 // The only label a margin figure may carry on this site (ADR-006, ADR-007).
 export const COST_BASIS_LABEL = "contribution margin, customer-supplied cost basis";
