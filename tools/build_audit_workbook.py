@@ -635,9 +635,9 @@ def storage_cols():
     return [
         Col("st_idx_row", "ROW()-1"),
         Col("st_month", "EDATE(DATE(YEAR(cost_cov_start),MONTH(cost_cov_start),1),@st_idx_row-1)", fmt=DATE_FMT),
-        Col("st_storage", 'SUMIFS(cc_amount,cc_hy_ok,TRUE,cc_cur,book_currency,cost_category,"storage",cc_month,@st_month,cc_one_month,TRUE)',
+        Col("st_storage", 'SUMIFS(cc_amount,cc_hy_ok,TRUE,cc_cur,book_currency,cost_category,"storage",cc_month,@st_month)',
             fmt=MONEY_FMT),
-        Col("st_total", "SUMIFS(cc_amount,cc_hy_ok,TRUE,cc_cur,book_currency,cc_month,@st_month,cc_one_month,TRUE)", fmt=MONEY_FMT),
+        Col("st_total", "SUMIFS(cc_amount,cc_hy_ok,TRUE,cc_cur,book_currency,cc_month,@st_month)", fmt=MONEY_FMT),
         Col("st_share", 'IF(@st_total=0,"",@st_storage/@st_total)'),
         Col("st_complete", 'AND(@st_month>=IF(DAY(cost_cov_start)=1,DATE(YEAR(cost_cov_start),MONTH(cost_cov_start),1),'
                            'EDATE(DATE(YEAR(cost_cov_start),MONTH(cost_cov_start),1),1)),'
