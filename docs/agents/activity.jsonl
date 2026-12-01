@@ -561,3 +561,4 @@
 {"ts": "2026-12-01T21:00:29Z", "event": "status", "task": "PK-121", "agent": "web-engineer", "detail": "MERGED -> DONE"}
 {"ts": "2026-12-01T22:14:44Z", "event": "status", "task": "PK-118", "agent": "data-engineer", "detail": "READY -> ASSIGNED: claimed 3 path(s)"}
 {"ts": "2026-12-01T22:14:44Z", "event": "status", "task": "PK-118", "agent": "data-engineer", "detail": "ASSIGNED -> IN_PROGRESS"}
+{"ts": "2026-12-01T23:04:14Z", "event": "status", "task": "PK-118", "agent": "data-engineer", "detail": "IN_PROGRESS -> REVIEW: PR #106"}
