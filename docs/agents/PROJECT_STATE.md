@@ -7,9 +7,9 @@
 Objective: Stand up the multi-agent engineering org and prove it on a real task
 Sprint: 2026-08-29 agent-org phase 1
 Active work: 0/4
-Updated: 2026-12-01T19:43:41Z
+Updated: 2026-12-01T19:44:14Z
 
-## REWORK_REQUIRED
+## IN_PROGRESS
 - **PK-97** Write the audit delivery template and the workbook spec mapped to the method log  (customer-success, PR #102)
   - owns: gtm/ai-margin-audit-delivery-template.md, gtm/ai-margin-audit-workbook-spec.md
 
