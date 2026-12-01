@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-12-01T19:58:46Z",
+  "updated": "2026-12-01T20:07:22Z",
   "config": {
     "max_concurrent": 4
   },
@@ -4041,7 +4041,7 @@
       "id": "PK-97",
       "title": "Write the audit delivery template and the workbook spec mapped to the method log",
       "agent": "customer-success",
-      "status": "IN_PROGRESS",
+      "status": "REVIEW",
       "dependencies": [],
       "owns": [
         "gtm/ai-margin-audit-delivery-template.md",
@@ -4068,7 +4068,7 @@
       },
       "blocked_by": null,
       "created": "2026-11-10T23:09:25Z",
-      "updated": "2026-12-01T19:58:46Z",
+      "updated": "2026-12-01T20:06:33Z",
       "notes": [
         {
           "ts": "2026-12-01T19:19:13Z",
@@ -4089,6 +4089,10 @@
         {
           "ts": "2026-12-01T19:57:12Z",
           "note": "review rejected: re-review 70ee685: decl gate missing on allocation (A), pool split across unequal periods (B), 15-digit rank criteria (C), array-shape evaluation (D), checks blind to misclassification (E), sens_pct 100% (F)"
+        },
+        {
+          "ts": "2026-12-01T20:06:33Z",
+          "note": "PR #102"
         }
       ]
     },
@@ -5004,6 +5008,44 @@
       "created": "2026-12-01T19:58:46Z",
       "updated": "2026-12-01T19:58:46Z",
       "notes": []
+    },
+    {
+      "id": "PK-119",
+      "title": "Immersive audit demo on the site: 60-second Figma recording with chapter player, audit plus follow-on subscription (F20)",
+      "agent": "web-engineer",
+      "status": "IN_PROGRESS",
+      "dependencies": [],
+      "owns": [
+        "web/src/app/demo",
+        "web/src/components/AuditDemoPlayer.tsx",
+        "web/public/demo",
+        "web/test/audit-demo.test.ts",
+        "web/src/app/page.tsx#demo_link",
+        "web/src/app/audit/page.tsx#demo_link",
+        "web/src/app/sitemap.ts#demo"
+      ],
+      "branch": "agent/web-engineer/PK-119",
+      "worktree": ".claude/worktrees/PK-119",
+      "acceptance": [
+        "C:/Program Files/Git/demo plays the recorded walkthrough with seekable chapters, captions, keyboard and reduced-motion support, and a Book a 20-minute call CTA",
+        "every figure is labelled synthetic sample data; contribution margin wording per ADR-006; subscription copy matches F20 verbatim in substance; no em dashes",
+        "linked from the home page and /audit; existing site-cut tests updated, not deleted; lint, tsc, tests, build green"
+      ],
+      "tests": {
+        "required": [],
+        "ci_run": null
+      },
+      "pr": null,
+      "review": null,
+      "blocked_by": null,
+      "created": "2026-12-01T20:07:19Z",
+      "updated": "2026-12-01T20:07:22Z",
+      "notes": [
+        {
+          "ts": "2026-12-01T20:07:21Z",
+          "note": "claimed 7 path(s)"
+        }
+      ]
     }
   ]
 }

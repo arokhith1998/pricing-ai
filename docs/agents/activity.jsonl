@@ -523,3 +523,8 @@
 {"ts": "2026-12-01T19:57:12Z", "event": "status", "task": "PK-97", "agent": "customer-success", "detail": "REVIEW -> REWORK_REQUIRED: review rejected: re-review 70ee685: decl gate missing on allocation (A), pool split across unequal periods (B), 15-digit rank criteria (C), array-shape evaluation (D), checks blind to misclassification (E), sens_pct 100% (F)"}
 {"ts": "2026-12-01T19:58:46Z", "event": "add", "task": "PK-118", "agent": "data-engineer", "detail": "Build the audit workbook from the PK-97 spec and verify it against the PK-99 planted answer key"}
 {"ts": "2026-12-01T19:58:46Z", "event": "status", "task": "PK-97", "agent": "customer-success", "detail": "REWORK_REQUIRED -> IN_PROGRESS"}
+{"ts": "2026-12-01T20:06:33Z", "event": "status", "task": "PK-97", "agent": "customer-success", "detail": "IN_PROGRESS -> REVIEW: PR #102"}
+{"ts": "2026-12-01T20:07:19Z", "event": "add", "task": "PK-119", "agent": "web-engineer", "detail": "Immersive audit demo on the site: 60-second Figma recording with chapter player, audit plus follow-on subscription (F20)"}
+{"ts": "2026-12-01T20:07:19Z", "event": "status", "task": "PK-119", "agent": "web-engineer", "detail": "BACKLOG -> READY"}
+{"ts": "2026-12-01T20:07:21Z", "event": "status", "task": "PK-119", "agent": "web-engineer", "detail": "READY -> ASSIGNED: claimed 7 path(s)"}
+{"ts": "2026-12-01T20:07:22Z", "event": "status", "task": "PK-119", "agent": "web-engineer", "detail": "ASSIGNED -> IN_PROGRESS"}

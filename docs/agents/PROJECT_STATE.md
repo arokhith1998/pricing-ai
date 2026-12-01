@@ -6,12 +6,12 @@
 
 Objective: Stand up the multi-agent engineering org and prove it on a real task
 Sprint: 2026-08-29 agent-org phase 1
-Active work: 0/4
-Updated: 2026-12-01T19:58:46Z
+Active work: 1/4
+Updated: 2026-12-01T20:07:22Z
 
 ## IN_PROGRESS
-- **PK-97** Write the audit delivery template and the workbook spec mapped to the method log  (customer-success, PR #102)
-  - owns: gtm/ai-margin-audit-delivery-template.md, gtm/ai-margin-audit-workbook-spec.md
+- **PK-119** Immersive audit demo on the site: 60-second Figma recording with chapter player, audit plus follow-on subscription (F20)  (web-engineer)
+  - owns: web/src/app/demo, web/src/components/AuditDemoPlayer.tsx, web/public/demo, web/test/audit-demo.test.ts, web/src/app/page.tsx#demo_link, web/src/app/audit/page.tsx#demo_link, web/src/app/sitemap.ts#demo
 
 ## REVIEW
 - **PK-17** Publish a platform census of target accounts  (market-sizing-analyst, PR #62)
@@ -26,6 +26,8 @@ Updated: 2026-12-01T19:58:46Z
   - owns: docs/legal/one-page-mutual-nda-data-addendum.md
 - **PK-89** Hotfix: add stripe and chargebee to the web SOURCE_SYSTEMS union so main's web CI is green  (web-engineer, PR #92)
   - owns: web/src/lib/salesforce-adapter.ts
+- **PK-97** Write the audit delivery template and the workbook spec mapped to the method log  (customer-success, PR #102)
+  - owns: gtm/ai-margin-audit-delivery-template.md, gtm/ai-margin-audit-workbook-spec.md
 
 ## READY
 - **PK-114** Contact page and pricing footers follow the two sheet tabs: audit-first wording, band only on deal-guidance tiers  (web-engineer, deps PK-112,PK-113)
