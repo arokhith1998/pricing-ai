@@ -1,22 +1,10 @@
-// Keep the central promise readable on the first paint. The earlier
-// word-by-word blur made the most important sentence temporarily illegible and
-// added client-side work to the LCP element.
-const WORDS = ["Stop", "giving", "away", "price", "that", "wins", "you", "nothing."];
-
-const H1_CLASS =
-  "mx-auto max-w-3xl text-4xl font-extrabold leading-[1.08] tracking-tight text-fg sm:text-5xl";
-
-const wordClass = (w: string) =>
-  `mr-[0.25em] inline-block ${w === "nothing." ? "pk-headline-accent text-coral" : ""}`;
+// The hero headline, plain server text at the Display size. It is the LCP
+// element, so it carries no animation and no client work. The sentence is the
+// founder's positioning line from the research sheet (Opportunity tab, the
+// 10-word clarity test). It states what Pricekeel exists to do. It is
+// positioning, not a result: no customer, figure or outcome is claimed.
+export const HERO_HEADLINE = "See which customers cost more to serve than they pay.";
 
 export default function HeroHeadline() {
-  return (
-    <h1 className={H1_CLASS}>
-      {WORDS.map((w, i) => (
-        <span key={i} className={wordClass(w)}>
-          {w}
-        </span>
-      ))}
-    </h1>
-  );
+  return <h1 id="hero-h" className="pk-display m-0 max-w-[16ch] text-balance sm:max-w-[20ch]">{HERO_HEADLINE}</h1>;
 }
