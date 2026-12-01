@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-11-12T02:40:15Z",
+  "updated": "2026-12-01T19:25:32Z",
   "config": {
     "max_concurrent": 4
   },
@@ -4041,14 +4041,14 @@
       "id": "PK-97",
       "title": "Write the audit delivery template and the workbook spec mapped to the method log",
       "agent": "customer-success",
-      "status": "READY",
+      "status": "REVIEW",
       "dependencies": [],
       "owns": [
         "gtm/ai-margin-audit-delivery-template.md",
         "gtm/ai-margin-audit-workbook-spec.md"
       ],
-      "branch": null,
-      "worktree": null,
+      "branch": "agent/customer-success/PK-97",
+      "worktree": ".claude/worktrees/PK-97",
       "acceptance": [
         "Gate: starts only after the founder accepts gtm/ai-margin-audit-offer.md and gtm/ai-margin-audit-runbook.md",
         "the template has the readout sections the runbook Day 11 names, and every figure slot carries its ADR-006 label from pricing/cost_basis.py verbatim",
@@ -4059,12 +4059,21 @@
         "required": [],
         "ci_run": null
       },
-      "pr": null,
+      "pr": 102,
       "review": null,
       "blocked_by": null,
       "created": "2026-11-10T23:09:25Z",
-      "updated": "2026-11-10T23:41:54Z",
-      "notes": []
+      "updated": "2026-12-01T19:25:32Z",
+      "notes": [
+        {
+          "ts": "2026-12-01T19:19:13Z",
+          "note": "claimed 2 path(s)"
+        },
+        {
+          "ts": "2026-12-01T19:25:32Z",
+          "note": "PR #102"
+        }
+      ]
     },
     {
       "id": "PK-98",
