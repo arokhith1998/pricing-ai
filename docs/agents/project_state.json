@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-12-01T20:48:55Z",
+  "updated": "2026-12-01T20:49:26Z",
   "config": {
     "max_concurrent": 4
   },
@@ -5093,17 +5093,9 @@
       "id": "PK-120",
       "title": "Demo gains the in-development API connection and dashboard scene; 68-second video; F21 follow-on wording",
       "agent": "web-engineer",
-      "status": "APPROVED",
+      "status": "DONE",
       "dependencies": [],
-      "owns": [
-        "web/src/app/demo",
-        "web/src/components/AuditDemoPlayer.tsx",
-        "web/public/demo",
-        "web/test/audit-demo.test.ts",
-        "web/test/demo-video-text.test.ts",
-        "web/src/lib/audit-offer.ts#follow_on",
-        "web/test/audit-page.test.ts"
-      ],
+      "owns": [],
       "branch": "agent/web-engineer/PK-120",
       "worktree": ".claude/worktrees/PK-120",
       "acceptance": [
@@ -5123,7 +5115,7 @@
       },
       "blocked_by": null,
       "created": "2026-12-01T20:39:58Z",
-      "updated": "2026-12-01T20:48:55Z",
+      "updated": "2026-12-01T20:49:26Z",
       "notes": [
         {
           "ts": "2026-12-01T20:40:01Z",
@@ -5140,8 +5132,18 @@
         {
           "ts": "2026-12-01T20:48:55Z",
           "note": "CI run 46741413517"
+        },
+        {
+          "ts": "2026-12-01T20:49:25Z",
+          "note": "merged as 197e414, human-approved by product owner"
         }
-      ]
+      ],
+      "merge_commit": "197e414",
+      "human_approval": {
+        "approved": true,
+        "approver": "product owner",
+        "ts": "2026-12-01T20:49:25Z"
+      }
     }
   ]
 }

@@ -548,3 +548,5 @@
 {"ts": "2026-12-01T20:46:15Z", "event": "status", "task": "PK-120", "agent": "web-engineer", "detail": "IN_PROGRESS -> REVIEW: PR #104"}
 {"ts": "2026-12-01T20:47:09Z", "event": "status", "task": "PK-120", "agent": "web-engineer", "detail": "REVIEW -> QA: review approve"}
 {"ts": "2026-12-01T20:48:55Z", "event": "status", "task": "PK-120", "agent": "web-engineer", "detail": "QA -> APPROVED: CI run 46741413517"}
+{"ts": "2026-12-01T20:49:25Z", "event": "status", "task": "PK-120", "agent": "web-engineer", "detail": "APPROVED -> MERGED: merged as 197e414, human-approved by product owner"}
+{"ts": "2026-12-01T20:49:26Z", "event": "status", "task": "PK-120", "agent": "web-engineer", "detail": "MERGED -> DONE"}
