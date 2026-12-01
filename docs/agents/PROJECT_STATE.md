@@ -6,14 +6,12 @@
 
 Objective: Stand up the multi-agent engineering org and prove it on a real task
 Sprint: 2026-08-29 agent-org phase 1
-Active work: 1/4
-Updated: 2026-12-01T20:12:20Z
-
-## IN_PROGRESS
-- **PK-119** Immersive audit demo on the site: 60-second Figma recording with chapter player, audit plus follow-on subscription (F20)  (web-engineer)
-  - owns: web/src/app/demo, web/src/components/AuditDemoPlayer.tsx, web/public/demo, web/test/audit-demo.test.ts, web/src/app/page.tsx#demo_link, web/src/app/audit/page.tsx#demo_link, web/src/app/sitemap.ts#demo
+Active work: 0/4
+Updated: 2026-12-01T20:19:24Z
 
 ## REVIEW
+- **PK-119** Immersive audit demo on the site: 60-second Figma recording with chapter player, audit plus follow-on subscription (F20)  (web-engineer, PR #103)
+  - owns: web/src/app/demo, web/src/components/AuditDemoPlayer.tsx, web/public/demo, web/test/audit-demo.test.ts, web/src/app/page.tsx#demo_link, web/src/app/audit/page.tsx#demo_link, web/src/app/sitemap.ts#demo
 - **PK-17** Publish a platform census of target accounts  (market-sizing-analyst, PR #62)
   - owns: vault/Competitive/2026-11-07-platform-census-and-ai-native-sizing.md
 - **PK-18** Add the pricing-surface interview module  (customer-success, PR #62)

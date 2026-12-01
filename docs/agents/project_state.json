@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-12-01T20:12:20Z",
+  "updated": "2026-12-01T20:19:24Z",
   "config": {
     "max_concurrent": 4
   },
@@ -5025,7 +5025,7 @@
       "id": "PK-119",
       "title": "Immersive audit demo on the site: 60-second Figma recording with chapter player, audit plus follow-on subscription (F20)",
       "agent": "web-engineer",
-      "status": "IN_PROGRESS",
+      "status": "REVIEW",
       "dependencies": [],
       "owns": [
         "web/src/app/demo",
@@ -5047,15 +5047,19 @@
         "required": [],
         "ci_run": null
       },
-      "pr": null,
+      "pr": 103,
       "review": null,
       "blocked_by": null,
       "created": "2026-12-01T20:07:19Z",
-      "updated": "2026-12-01T20:07:22Z",
+      "updated": "2026-12-01T20:19:24Z",
       "notes": [
         {
           "ts": "2026-12-01T20:07:21Z",
           "note": "claimed 7 path(s)"
+        },
+        {
+          "ts": "2026-12-01T20:19:24Z",
+          "note": "PR #103"
         }
       ]
     }
