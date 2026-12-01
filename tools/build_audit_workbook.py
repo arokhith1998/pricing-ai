@@ -21,9 +21,11 @@ is load-bearing:
   c  rank tie-breaks. Fixed: ranks by SUMPRODUCT over ROUNDed keys, no
      number-to-text criteria. Unfixed: COUNTIFS(rng, ">" & x) as in the
      original spec, which compares at 15 significant digits.
-  d  mixed-length arrays. Fixed: explicit @ (implicit intersection, written
-     _xlfn.SINGLE in the file) on every same-row reference inside an array
-     expression. Unfixed: the bare named range.
+  d  mixed-length arrays. Fixed: an explicit single-row reduction (@) on every
+     same-row reference inside an array expression. Written INDEX(name,ROW()-1)
+     by default because LibreOffice has no @; with --excel-at it is written as
+     _xlfn.SINGLE(name), which is the stored form of Excel's @. Unfixed: the
+     bare named range.
   k  text keys. Fixed: exact, case-sensitive matching (EXACT) and numeric
      surrogate ids for every join. Unfixed: MATCH/COUNTIF on the key text,
      which treats * ? ~ as wildcards, ignores case and rejects criteria
@@ -163,8 +165,9 @@ _XLFN = re.compile(r"(?<![A-Za-z_.])(MINIFS|MAXIFS)\(")
 
 
 class Registry:
-    def __init__(self, fixes: Fixes):
+    def __init__(self, fixes: Fixes, at: bool = False):
         self.fixes = fixes
+        self.at = at
         self.addr: dict[str, tuple[str, str, int, int]] = {}   # name -> sheet, col letter, r1, r2
         self.names: dict[str, str] = {}                         # name -> ref text
 
@@ -183,7 +186,9 @@ class Registry:
             name = m.group(1)
             if m.group(0).startswith("@@") and not self.fixes.d:
                 return name              # the unfixed spec construction
-            return f"_xlfn.SINGLE({name})"
+            if self.at:
+                return f"_xlfn.SINGLE({name})"      # the Excel @ operator as stored in the file
+            return f"INDEX({name},ROW()-1)"         # same meaning, one row, runs in Excel and LibreOffice
         def run(m: re.Match) -> str:
             sheet, letter, r1, _ = self.addr[m.group(1)]
             return f"${letter}${r1}:{letter}{row}"
@@ -810,12 +815,13 @@ def _sizes(data: AuditData | None) -> dict:
                 nmap=max(2, len(data.keymap)))
 
 
-def build_workbook(path: str | Path, data: AuditData | None = None, fixes: Fixes = Fixes()) -> Path:
+def build_workbook(path: str | Path, data: AuditData | None = None, fixes: Fixes = Fixes(),
+                   at: bool = False) -> Path:
     sz = _sizes(data)
     nstruct = sz["nstruct"]
     sheets = definition(fixes, sz["nrev"], sz["ncost"], sz["nper"], sz["nacc"], sz["npool"], sz["nplan"],
                         sz["ncur"], sz["nmonth"], nstruct)
-    reg = Registry(fixes)
+    reg = Registry(fixes, at)
     wb = Workbook()
     wb.remove(wb.active)
     order: list[str] = []
@@ -1079,9 +1085,11 @@ def main(argv=None) -> int:
     ap.add_argument("--load-dir", help="folder with billing-cost-plus.csv, cost.csv, key-map.csv (synthetic layout)")
     ap.add_argument("--billing", default="billing-cost-plus.csv")
     ap.add_argument("--cost", default="cost.csv")
+    ap.add_argument("--excel-at", action="store_true",
+                    help="write same-row references as the Excel @ operator (_xlfn.SINGLE); Excel only")
     args = ap.parse_args(argv)
     data = load_synthetic_export(Path(args.load_dir), args.billing, args.cost) if args.load_dir else None
-    out = build_workbook(args.out, data)
+    out = build_workbook(args.out, data, at=args.excel_at)
     print(f"wrote {out}")
     return 0
 

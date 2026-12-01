@@ -113,11 +113,11 @@ class Book:
 _cache: dict = {}
 
 
-def run(tag: str, data: B.AuditData, fixes: B.Fixes = B.Fixes()) -> Book:
+def run(tag: str, data: B.AuditData, fixes: B.Fixes = B.Fixes(), at: bool = False) -> Book:
     if tag not in _cache:
         work = Path(tempfile.mkdtemp(prefix=f"pk118_{tag}_"))
         src, dst = work / "in.xlsx", work / "out.xlsx"
-        B.build_workbook(src, data, fixes)
+        B.build_workbook(src, data, fixes, at=at)
         recalc(src, dst)
         _cache[tag] = Book(dst)
     return _cache[tag]
@@ -388,6 +388,13 @@ def test_known_answer_allocation_variant_to_the_cent():
         assert sum(got[m["month"]].values()) == m["pool_cents"]
     assert bk.cell("book_recon_ok") is True and bk.cell("chk_all") is True
     assert close(bk.cell("book_valid_cost"), float(KEY["book_cost"]["amount"]))
+
+
+@pytest.mark.skipif(ENGINE != "excel", reason="the @ operator (_xlfn.SINGLE) is an Excel feature; LibreOffice has none")
+def test_excel_at_operator_build_gives_the_same_answers():
+    bk = run("base_at", base(), at=True)
+    assert close(bk.cell("book_valid_cost"), float(KEY["book_cost"]["amount"]))
+    assert bk.cell("chk_all") is True and bk.cell("neg_count") == 2
 
 
 def test_f01_whole_month_rows_pass_in_the_sheet():
