@@ -94,6 +94,8 @@ describe("/demo page", () => {
       "Synthetic sample data. No customer data, no real results.",
     );
     expect(DEMO_SYNTHETIC_LABEL).toBe("Synthetic sample data. No customer data, no real results.");
+    // Shown once on the page (above the player), not repeated on the player.
+    expect(t.split("Synthetic sample data.").length - 1).toBe(1);
     expect(container.querySelectorAll('[data-testid="transcript"] li')).toHaveLength(9);
     const cta = [...container.querySelectorAll("main a")].filter((a) => a.className.includes("bg-teal"));
     expect(cta).toHaveLength(1);
@@ -133,13 +135,14 @@ describe("/demo page", () => {
 });
 
 describe("player", () => {
-  it("renders the chapter rail, marks the first chapter active and keeps the label on the stage", () => {
+  it("renders the chapter rail, marks the first chapter active and does not repeat the label on the stage", () => {
     const { container } = render(createElement(AuditDemoPlayer));
     const items = container.querySelectorAll('ol[aria-label="Chapters"] button');
     expect(items).toHaveLength(9);
     expect(items[0].getAttribute("aria-current")).toBe("step");
     expect(items[1].getAttribute("aria-current")).toBeNull();
-    expect(container.textContent).toContain(DEMO_SYNTHETIC_LABEL);
+    // The page shows the label once above the player; the video shows it on its opening scene.
+    expect(container.textContent).not.toContain(DEMO_SYNTHETIC_LABEL);
     expect(container.querySelector("video")?.getAttribute("src")).toBe("/demo/pricekeel-audit-demo.mp4");
     expect(container.querySelector("video")?.getAttribute("poster")).toBe("/demo/pricekeel-audit-demo-poster.png");
   });
