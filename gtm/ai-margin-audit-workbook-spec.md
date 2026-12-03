@@ -174,6 +174,7 @@ if not stated).
 | `p_min_accounts` | 15 | count | accounts needed for any book percentage and any median |
 | `p_min_accounts_p90` | 20 | count | accounts needed for a 90th percentile |
 | `p_breakeven_min_periods` | 3 | count | aligned periods per account for break-even |
+| `p_near_headroom` | 1.25 | ratio | break-even usage over current usage below which a break-even account is near break-even. Judgement, set with the customer |
 | `p_band_thin_max` | 0.30 | ratio | result as a share of revenue at or below which a non-negative account is "thin". Judgement, set with the customer |
 | `p_recon_tolerance` | set at Day 1 | ratio | tolerance for the customer's stated totals (F-10). The internal cost reconciliation (F-08) is separate: half a cent per allocated pool-month, exactly zero when no pool is allocated |
 
@@ -244,8 +245,8 @@ if not stated).
 
 ### 4.7 Allocation calculation (`Calc_Alloc`, one row per confirmed pool per `Calc_Period` row)
 
-`al_pool`, `al_bp_key`, `al_account`, `al_month`, `al_currency`, `al_rule`, `al_driver` (count, rule's
-driver for the account-period), `al_driver_used` (`al_driver` if the period is `bp_pre_ok` and the driver
+`al_pool`, `al_bp_id` (numeric join to `bp_id`, replaces the text key `al_bp_key`), `al_account`, `al_month`, `al_currency`, `al_rule`, `al_driver` (count, rule's
+driver for the account-period), `al_driver_used` (`al_driver` if the period is `bp_pre_ok`, carries a direct cost row (`bp_has_direct`) and the driver
 is above 0, else 0), `al_driver_sum`, `al_pool_total` (money), `al_raw_cents`, `al_floor_cents`,
 `al_rem`, `al_left_cents`, `al_rank`, `al_amount` (money), `al_n` (months in the period),
 `al_placed_amount` (`al_amount` when `al_n` is 1, else 0), `al_long_amount` (`al_amount` when `al_n` is
@@ -275,6 +276,7 @@ suffix `_alt`, built only when `alloc_alt_confirmed` is TRUE.
 | `ac_be_units`, `ac_be_usage_amount`, `ac_be_cost`, `ac_be_months` | count, money, money, count | sums over those periods |
 | `ac_p`, `ac_c`, `ac_fixed`, `ac_fm`, `ac_um` | money | price per unit; cost per unit; fixed revenue; fixed per month; usage per month |
 | `ac_be_shape`, `ac_be_usage`, `ac_headroom` | enum, count, ratio | F-13 |
+| `ac_near` | bool | F-13: a break-even account whose headroom is at least 1 and below `p_near_headroom` |
 
 ### 4.9 Plan calculation (`Calc_Plan`, one row per plan)
 
@@ -282,6 +284,39 @@ suffix `_alt`, built only when `alloc_alt_confirmed` is TRUE.
 `pl_fixed_same` (flag), `pl_cpu_min`, `pl_cpu_max` (per-customer cost per unit range), `pl_p`, `pl_c`,
 `pl_fm` (pooled over the plan, used only when `pl_fixed_same`), `pl_be_shape`, `pl_be_usage`,
 `pl_past` (accounts with headroom below 1).
+
+### 4.10 Names the build added (PK-118)
+
+Joins and helpers added so every join is numeric and exact (section 5, mechanics 3), plus the cells the
+checks and the tests read. Every formula body is in section 5.
+
+| Named range | Sheet | Meaning |
+|---|---|---|
+| `rv_row`, `rv_valid`, `rv_cur` | `Calc_Revenue` | line number; line has account, dates, end not before start; upper-cased currency |
+| `rv_acct_ix`, `rv_acct_first`, `rv_acct_seq`, `rv_acct_sort` | `Calc_Revenue` | account surrogate; first row of the account; running count; tie-break order (mechanics 4) |
+| `rv_k1`, `rv_k2`, `rv_k3` | `Calc_Revenue` | codepoint sort keys, characters 1 to 7, 8 to 14, 15 to 21; the generator adds `rv_k4`, `rv_k5`, ... when an id is longer (mechanics 4) |
+| `rv_key_bad`, `chk_idkeys` | `Calc_Revenue`, `Check` | first row of an account whose id is longer than the key windows, has a code point above 127, or shares its key with another id; the check is TRUE when there is none |
+| `rv_plan_ix`, `rv_plan_first`, `rv_plan_seq` | `Calc_Revenue` | plan surrogate and running count |
+| `rv_period_first`, `rv_period_seq` | `Calc_Revenue` | first line of an account, start, end; running count that places it on `Calc_Period` |
+| `rv_idkey`, `rv_rowkey`, `rv_line_grp`, `rv_row_grp`, `rv_conflict`, `rv_dup`, `rv_keep` | `Calc_Revenue` | line identity and duplicate or conflict test (mechanics, "Other changes") |
+| `cur_idx` | `Calc_Currency` | row number |
+| `bp_id`, `bp_src`, `bp_acct_ix`, `bp_same_conflict` | `Calc_Period` | period number; its first revenue line; account surrogate; conflicting lines in the period |
+| `bp_cur_first`, `bp_cur_seq`, `bp_has_direct`, `bp_concession` | `Calc_Period` | currency list helpers; a direct cost row is placed in the period; concession share (F-16) |
+| `bp_reprice_1` | `Calc_Period` | revenue under structure 1 (one column per `Inputs_Structure` row) |
+| `cc_in_period`, `cc_idgrp`, `cc_rowgrp`, `cc_map_row`, `cc_acct_ix`, `cc_pool_ix`, `cc_period_id` | `Calc_Cost` | joins and groups, all numeric |
+| `al_row`, `al_pool_ix`, `al_bp_id`, `al_acct_ix`, `al_acct_sort`, `al_rule_alt`, `al_driver_alt`, `al_driver_used_alt`, `al_driver_sum_alt`, `al_raw_cents_alt`, `al_floor_cents_alt`, `al_rem_alt`, `al_left_cents_alt`, `al_rank_alt`, `al_amount_alt`, `al_placed_amount_alt`, `al_long_amount_alt` | `Calc_Alloc` | position, numeric joins; alternative-run columns |
+| `ac_idx`, `ac_ix`, `ac_last_id`, `ac_plan_ix`, `ac_vendor_credits`, `ac_cv_n`, `ac_revenue_today` | `Calc_Account` | row, surrogate, latest aligned period, plan surrogate, excluded vendor credits, helpers |
+| `ac_md_months`, `ac_md_fm`, `ac_md_plan_ix`, `ac_reprice_1`, `reprice_change_1` | `Calc_Account` | method D and re-pricing columns |
+| `pl_idx`, `pl_ix`, `pl_md_n`, `pl_md_fixed_min`, `pl_md_fixed_max`, `pl_md_p`, `pl_md_shape`, `pl_md_usage` | `Calc_Plan` | plan surrogate and method D plan cells |
+| `st_idx_row`, `st_month`, `st_storage`, `st_total`, `st_share`, `st_complete_idx` | `Calc_Storage` | storage rows by month; `st_n`, `first3_share`, `last3_share`, `storage_shift`, `uncategorized_share` are cells |
+| `pilot_account_id`, `pilot_period_start`, `pilot_class`, `pilot_classified` | `Inputs_Pilot`, cell | pilot classification table and its count |
+| `ck_ix`, `ck_rev`, `ck_cost`, `ck_neg`, `ck_in_map`, `ck_amt`, `ck_mapped_total`, `ck_mapped_placed`, `ck_mapped_not_placed` | `Check` | second-method columns and cells (F-10) |
+| `chk_revenue_stated`, `chk_provider_stated`, `chk_cloud_stated`, `chk_capacity` | `Check` | stated-total and capacity checks |
+| `label_declared_cost`, `book_billing_rows`, `book_periods`, `book_cost_rows`, `book_cost_valid_rows`, `alloc_alt_any` | `Calc_Book` | label text, counts, alternative-rule flag |
+| `n_u`, `usage_p50`, `usage_p90`, `usage_p99`, `usage_p99_multiple` | `Calc_Book` | F-12 |
+| `neg_count`, `neg_shortfall`, `neg_share_of_accounts`, `neg_share_of_revenue`, `neg_share_of_cost` | `Calc_Book` | F-14 |
+| `st_n`, `conversion_rate` | `Calc_Book` | F-15, F-16 |
+
 
 ## 5. Formulas
 
@@ -300,20 +335,114 @@ like `pricing/billing.py`. Formulas are element-wise over the named columns (fil
 array). Percentile means nearest rank over numeric cells only: `SMALL(X, ROUNDUP(q/100*COUNT(X), 0))`,
 which ignores blanks and text.
 
-**Excel mechanics, verified in PK-118 (not rewritten here).** The formulas below are the logic. The
-spreadsheet-engine details are checked when PK-118 builds the real workbook and runs it against
-`data/synthetic/cost-export/answer-key.json`: (1) rank criteria precision: `COUNTIFS` with `">" & x` on
-computed decimals compares at 15 significant digits, which matters for the `al_rank` and `ac_cost_rank`
-tie-breaks; (2) filled-down evaluation: named whole-column references used on the same row need `@`
-(implicit intersection), and array expressions over ranges of different lengths must be checked in the
-engine; (3) `COUNTIFS`, `MATCH` and `SUMIFS` keys: wildcard characters (`*`, `?`, `~`) in keys, case
-insensitivity of text matching, and the 255-character criterion limit on `cc_idkey` and `cc_rowkey`.
+**Excel mechanics, verified in PK-118.** `tools/build_audit_workbook.py` generates the workbook from this spec,
+and `tests/test_audit_workbook_known_answer.py` recalculates it in a real engine (Excel locally, LibreOffice in
+CI) and compares it with `data/synthetic/cost-export/answer-key.json` per account and per period to the cent.
+This spec is the reference: every formula body below is the formula the build writes (the build is checked
+against it, not the other way round). Each mechanic has a planted row in the test fixture and a mutant build
+that restores the original construction and must fail that row.
+
+1. **Rank precision (C).** `COUNTIFS(x, ">" & v)` turns `v` into text at 15 significant digits. What was
+   observed: in Excel, per-account cost ranks built that way still came out right on the planted ties, because
+   Excel also reads the cells at 15 digits, so no per-account rank row proves C. The row that fails the original
+   construction (in Excel and in LibreOffice) is the allocation tie: a 10,000,000.00 pool split 4:1:1 gives three
+   mathematically equal remainders of 2/3 of a cent that carry float noise near 3e-8, so `COUNTIFS` orders them
+   by the noise and gives the leftover cents to the wrong accounts. Ranks therefore never use a number-to-text
+   criterion: `SUMPRODUCT` over the numbers, with a noise band (below, F-05). Limit: remainders closer than the
+   band are treated as tied (driver sum above about 1e9).
+2. **Same-row references inside array expressions (D).** An array expression over ranges of different lengths
+   (key map, pool table, period or account list against the cost table) must reduce every same-row reference to
+   one row with an explicit `@`. A bare named range pairs element `i` of one column with element `i` of the
+   other, and the result is wrong without an error. The stored form of `@` is `_xlfn.SINGLE(name)`, which
+   LibreOffice reads as `#NAME?`. Ruling (founder, PK-118 review): the substitute
+   `INDEX(name, ROW() - ROW(INDEX(name, 1)) + 1)` meets the requirement for explicit `@`, because it reduces to
+   the cell in the formula's own row, anchored to the first row of the range wherever the range starts. The
+   generated workbook writes that form; `--excel-at` writes `_xlfn.SINGLE`, and a test proves the two builds give
+   identical values in Excel. Every formula body below writes `@name` for it. Array expressions are single-cell
+   array formulas. A table used in `MATCH(1, ...)` needs at least two rows (a one-row result is a scalar and
+   `MATCH` rejects it), so the generator never sizes `KeyMap`, `AllocRules`, `Inputs_AccountMap`,
+   `Inputs_Driver`, `Inputs_Customers`, `Inputs_Structure`, `Inputs_Pilot` or `Inputs_Credits` below two rows.
+3. **Text keys (K).** `COUNTIFS`, `SUMIFS`, `MATCH` and `COUNTIF` treat `*`, `?` and `~` as wildcards, ignore
+   case, read a text that looks like a number as a number, and reject a criterion over 255 characters.
+   Customer keys are opaque, so every key comparison is exact and case-sensitive (`EXACT`), and every join is
+   on a numeric surrogate: `rv_acct_ix` (row of the first exact match of the account in `Inputs_Revenue`),
+   `cc_acct_ix`, `cc_map_row`, `cc_pool_ix`, `bp_id`, `bp_acct_ix`, `bp_plan_ix`, `ac_ix`, and `cc_idgrp` and
+   `cc_rowgrp` for the hygiene identity. `bp_account`, `cc_account` and `cc_pool` are display text only.
+   `cc_idkey` writes the dates as serial numbers instead of `TEXT(..., "yyyy-mm-dd")`, so it does not depend on
+   the locale. A key that differs only by case is a different key, and a key that differs only after character
+   255 is a different key.
+4. **Tie-break order (collation).** Where cents or ranks tie, the order is by account code compared by ASCII
+   codepoint, then by first appearance in `Inputs_Revenue` for two codes that are identical. The generator
+   sizes the key from the longest account id: it writes ceil(longest / 7) windows `rv_k1` ... `rv_kN`, seven
+   characters each, 7 bits per character, as one number per window (the empty template has 3, which covers 21
+   characters). A code shorter than its windows counts 0 for the missing characters, so a prefix sorts first,
+   as in Python's `str` ordering. `rv_acct_sort` is the resulting 1-based order. It does not use spreadsheet
+   text `<`, whose collation differs between engines. This matches the answer key's "ties by id ascending" for
+   ASCII codes of any length. The key is only exact for ASCII, and only if no two ids share a key, so two
+   checks guard it. The generator raises an error before writing the file when an id has a code point above
+   127 or when two distinct ids produce identical keys. In the workbook, `rv_key_bad` marks the first row of an
+   account whose id is longer than the windows (a longer id pasted into a smaller build), has a code point above
+   127, or shares its key, and `chk_idkeys` (part of `chk_all`) is FALSE when any row is marked. Re-run the
+   generator with the full export to size the windows.
+5. **Size.** Tested: 360 revenue rows, 766 cost rows, 31 accounts, 359 periods, two pools (718 allocation
+   rows); a full recalculation takes about 7 seconds in Excel (measured). ESTIMATE, not measured: the per-row
+   `SUMPRODUCT` and `EXACT` scans grow roughly with the square of the row count, so about 10,000 cost rows is
+   expected to take minutes. Re-run the known-answer test before relying on a larger book.
+
+**Other changes made while building (each also in the PR body).**
+
+- **Same-period conflicting and duplicate revenue lines (new sheet `Calc_Revenue`).** The text above says
+  one row per invoice line, so two rows for the same account, start and end could not be told from two
+  lines. A line is identified by account, start, end, `rev_line_type` and `rev_plan`. Identical copies are
+  collapsed to the first (`rv_dup`, `rv_keep`); copies with the same identity and different amounts are a
+  conflict (`rv_conflict`) and the whole period is `period_billing_conflict`, like `billing._clean_periods`.
+  `bp_*` sums use only `rv_keep` lines and filter on `rev_period_end` as well as the start. The planted
+  synthetic export has 360 billing rows and 359 unique periods because of this conflict.
+- **Allocation base (F-05).** `al_driver_used` also requires the period to carry at least one direct cost
+  row (`bp_has_direct`: a cost row placed `ok` with an account). The planted allocation variant does not
+  allocate to an account with no cost rows, and this keeps the formula free of a circular reference through
+  `bp_has_cost`. Consequence: allocation alone never makes a period scored, so an account whose only cost is
+  allocated (for example storage only) is excluded as `period_no_cost_rows`.
+- **Cost coverage (F-02).** `cost_cov_start` and `cost_cov_end` are taken over hygiene-ok cost rows that
+  overlap some billing period (`cc_in_period`: the period starts on or before the row ends and ends on or
+  after the row starts). A stray row that overlaps no billing period (the planted 2025-12-01 row) does not
+  widen coverage or create an empty storage month. Overlap, not containment: a book billed on the 15th with a
+  cost export by calendar month has no cost row inside any period, and a containment test would leave no
+  coverage at all (every period `period_outside_cost_coverage`, storage trend `insufficient_data`). Such rows
+  straddle their periods and are excluded as `cost_straddles_periods`, and a period with no other cost row is
+  `period_no_cost_rows`.
+- **Cost of an account excluded for currency (F-06).** A cost row placed in a period whose pre-flag is
+  `period_currency_mismatch` carries that reason instead of `cost_outside_billing_periods`, so the cost
+  disclosure matches the answer key (4 rows, 650.00 outside; 12 rows, 3,600.00 currency mismatch).
+- **Straddle test (F-06).** `cost_straddles_periods` counts only billing periods that pass `bp_pre_ok`. A cost
+  row for an account whose periods are all excluded (for example weekly billing) is
+  `cost_outside_billing_periods`, as in the answer key.
+- **Storage share (F-15)** is by calendar month of `cost_start`, including a row that runs into the next
+  month, as the planted trend states.
+- **Pilot classification (F-16)** is an input table `Inputs_Pilot` keyed by account and period start
+  (`pilot_account_id`, `pilot_period_start`, `pilot_class`), not a hand-typed column. `pilot_share`,
+  `arr_restated` show `not_provided` when nothing is classified.
+- **ARR (F-16)** divides by `bp_n + (bp_n < 1)` so periods that are not whole months (`bp_n` 0) do not give
+  `#DIV/0!` through a term that is multiplied by zero. `ac_cv_mean` is wrapped in `IFERROR`, and
+  `ac_max_swing` tests the account's own swings, not the whole column.
+- **Reconciliation tolerances (F-08, F-10).** `book_recon_ok` is `ROUND(book_recon_gap, 2) = 0` (the pool total
+  is split in whole cents, so the gap is whole cents or zero). `chk_revenue` and `chk_cost` allow a half cent.
+- **Declared tolerance default.** `p_recon_tolerance` is 0.01 in the generated `Params` sheet (the spec said set at
+  Day 1).
+- **`MINIFS` and `MAXIFS`** are written with the `_xlfn.` prefix in the file, or Excel reads them as unknown
+  functions.
+- **Stated-total checks** return `not_stated` when the customer gave no total, and `chk_all` accepts that.
+- **Declaration.** The loader never invents a declaration: `decl_received` is FALSE unless the build is given
+  both `--declared-on` and `--declared-role`.
+- The `Selftest` sheet holds the ten F-01 rows through the same formula; `self_f01_ok` must be TRUE.
+- Not built (follow-up task): `Out_Credits`, `top_n_share`, the method appendix, the PivotTable cross-check, and
+  a cost-unit scale parameter (the cents file in the synthetic export is detected by ingestion, not the workbook).
 
 ### F-00 Account to customer code (presentation only, Day 2)
 
 - **Rule in words:** the customer code shown in the readout comes from an explicit table, never from a
   join of cost to customers.
-- **Formula:** `ac_customer_code = IFERROR(INDEX(am_customer_code, MATCH(ac_id, am_account_id, 0)), ac_id)`
+- **Formula:** `ac_customer_code = IFERROR(INDEX(am_customer_code,MATCH(TRUE,EXACT(am_account_id,@ac_id),0)),@ac_id)    (single-cell array formula)`
 - **Candidate software function:** `present_customer_codes` (proposed here, planned, PK-105 or PK-104
   presentation layer, not PK-102). Basis label `revenue-only`.
 
@@ -325,14 +454,11 @@ insensitivity of text matching, and the 255-character criterion limit on `cc_idk
 - **Formula:**
 
 ```
-bp_nxt   = bp_end + 1
-bp_n     = (YEAR(bp_nxt) - YEAR(bp_start)) * 12 + MONTH(bp_nxt) - MONTH(bp_start)
-bp_eom_s = DAY(EOMONTH(bp_start, 0))
-bp_eom_n = DAY(EOMONTH(bp_nxt, 0))
-bp_whole = AND(bp_n >= 1,
-               IF(DAY(bp_start) < bp_eom_s,
-                  MIN(DAY(bp_start), bp_eom_n) = DAY(bp_nxt),
-                  IF(DAY(bp_nxt) = bp_eom_n, TRUE, DAY(bp_nxt) >= DAY(bp_start))))
+bp_nxt = @bp_end+1
+bp_n = (YEAR(@bp_nxt)-YEAR(@bp_start))*12+MONTH(@bp_nxt)-MONTH(@bp_start)
+bp_eom_s = DAY(EOMONTH(@bp_start,0))
+bp_eom_n = DAY(EOMONTH(@bp_nxt,0))
+bp_whole = AND(@bp_n>=1,IF(DAY(@bp_start)<@bp_eom_s,MIN(DAY(@bp_start),@bp_eom_n)=DAY(@bp_nxt),IF(DAY(@bp_nxt)=@bp_eom_n,TRUE,DAY(@bp_nxt)>=DAY(@bp_start))))
 ```
 
   Derivation: `_whole_months` accepts when some anchor `a` in `start.day..31` satisfies
@@ -351,7 +477,7 @@ bp_whole = AND(bp_n >= 1,
 | Jan 30 | Feb 27 | TRUE |
 
   Also expected: Jan 1 to Jan 31 TRUE, Jan 15 to Feb 14 TRUE, Jan 1 to Jan 30 FALSE (`bp_n` 0), Jan 1 to
-  Jan 7 FALSE, Jan 1 to Feb 27 FALSE. I worked all ten by hand against `billing.py`; they are not yet run in a sheet.
+  Jan 7 FALSE, Jan 1 to Feb 27 FALSE. All ten are run in the `Selftest` sheet by the PK-118 test and read TRUE in Excel.
 - **Inputs:** `bp_start`, `bp_end` (from `rev_period_start`, `rev_period_end`).
 - **Judgement call:** none; the rule is fixed by `billing.py` (alternative considered: pro-rating by
   days, rejected, R5).
@@ -369,34 +495,27 @@ bp_whole = AND(bp_n >= 1,
 - **Formula:**
 
 ```
-cc_cur      = UPPER(cost_currency)
-cc_month    = DATE(YEAR(cost_start), MONTH(cost_start), 1)
-cc_one_month = (DATE(YEAR(cost_end), MONTH(cost_end), 1) = cc_month)
-cc_parses   = AND(cost_amount <> "", ISERROR(SEARCH(",", cost_amount)), ISERROR(SEARCH("$", cost_amount)),
-                  ISNUMBER(VALUE(cost_amount)))
-cc_amount   = IF(cc_parses, VALUE(cost_amount), 0)
-cc_idkey    = cost_vendor & "|" & cost_category & "|" & cost_line & "|" & customer_key & "|"
-              & customer_key_type & "|" & TEXT(cost_start, "yyyy-mm-dd") & "|"
-              & TEXT(cost_end, "yyyy-mm-dd") & "|" & cc_cur
-cc_rowkey   = cc_idkey & "|" & TEXT(cc_amount, "0.0000000000")
-cc_pre_flag = IF(OR(cost_start = "", cost_end = "", cost_end < cost_start), "cost_missing_date",
-              IF(cost_amount = "", "cost_blank_amount",
-              IF(NOT(cc_parses), "cost_unparseable_amount",
-              IF(cc_amount < 0, "cost_negative_amount", "ok"))))
-cc_pre_ok   = (cc_pre_flag = "ok")
-cc_hy_flag  = IF(NOT(cc_pre_ok), cc_pre_flag,
-              IF(COUNTIFS(cc_idkey, cc_idkey, cc_pre_ok, TRUE) > COUNTIFS(cc_rowkey, cc_rowkey, cc_pre_ok, TRUE),
-                 "cost_conflict",
-              IF(COUNTIFS(cc_rowkey, cc_rowkey, cost_row_id, "<" & cost_row_id, cc_pre_ok, TRUE) > 0,
-                 "cost_duplicate_collapsed", "ok")))
-cc_hy_ok    = (cc_hy_flag = "ok")
-cost_cov_start = MINIFS(cost_start, cc_hy_ok, TRUE)
-cost_cov_end   = MAXIFS(cost_end, cc_hy_ok, TRUE)
+cc_cur = UPPER(@cost_currency)
+cc_month = IFERROR(DATE(YEAR(@cost_start),MONTH(@cost_start),1),0)
+cc_one_month = IFERROR(DATE(YEAR(@cost_end),MONTH(@cost_end),1)=@cc_month,FALSE)
+cc_in_period = COUNTIFS(bp_start,"<="&@cost_end,bp_end,">="&@cost_start)>0
+cc_parses = AND(@cost_amount<>"",ISERROR(SEARCH(",",@cost_amount)),ISERROR(SEARCH("$",@cost_amount)),ISNUMBER(VALUE(@cost_amount)))
+cc_amount = IF(@cc_parses,VALUE(@cost_amount),0)
+cc_idkey = @cost_vendor&"|"&@cost_category&"|"&@cost_line&"|"&@customer_key&"|"&@customer_key_type&"|"&@cost_start&"|"&@cost_end&"|"&@cc_cur
+cc_rowkey = @cc_idkey&"|"&TEXT(@cc_amount,"0.0000000000")
+cc_idgrp = IFERROR(MATCH(TRUE,EXACT(cc_idkey,@cc_idkey),0),0)    (single-cell array formula)
+cc_rowgrp = IFERROR(MATCH(TRUE,EXACT(cc_rowkey,@cc_rowkey),0),0)    (single-cell array formula)
+cc_pre_flag = IF(OR(@cost_start="",@cost_end="",@cost_end<@cost_start),"cost_missing_date",IF(@cost_amount="","cost_blank_amount",IF(NOT(@cc_parses),"cost_unparseable_amount",IF(@cc_amount<0,"cost_negative_amount","ok"))))
+cc_pre_ok = @cc_pre_flag="ok"
+cc_hy_flag = IF(NOT(@cc_pre_ok),@cc_pre_flag,IF(COUNTIFS(cc_idgrp,@cc_idgrp,cc_pre_ok,TRUE)>COUNTIFS(cc_rowgrp,@cc_rowgrp,cc_pre_ok,TRUE),"cost_conflict",IF(COUNTIFS(cc_rowgrp,@cc_rowgrp,cost_row_id,"<"&@cost_row_id,cc_pre_ok,TRUE)>0,"cost_duplicate_collapsed","ok")))
+cc_hy_ok = @cc_hy_flag="ok"
+cost_cov_start = MINIFS(cost_start,cc_hy_ok,TRUE,cc_in_period,TRUE)
+cost_cov_end = MAXIFS(cost_end,cc_hy_ok,TRUE,cc_in_period,TRUE)
+ac_vendor_credits = SUMIFS(cc_amount,cc_hy_flag,"cost_negative_amount",cc_acct_ix,@ac_ix)
 ```
 
   Negative cost lines (vendor credits) are excluded as `cost_negative_amount` until the customer confirms
-  credits are in scope. They are disclosed by account in `Out_Credits`:
-  `SUMIFS(cc_amount, cc_hy_flag, "cost_negative_amount", cc_account, ac_id)` (M5). Excluded credits
+  credits are in scope. They are disclosed by account in `ac_vendor_credits` (M5; the `Out_Credits` table is a follow-up). Excluded credits
   would raise an account's result if included.
 - **Judgement call:** credits out of scope; alternative considered: netting credits against cost,
   rejected for v1.
@@ -410,10 +529,12 @@ cost_cov_end   = MAXIFS(cost_end, cc_hy_ok, TRUE)
 - **Formula:**
 
 ```
-bp_billing_ok = AND(bp_overlap_n <= 1, NOT(bp_inv_blank), NOT(bp_invalid), NOT(bp_cur_mixed), bp_whole)
-cur_count     = COUNTIFS(bp_currency, cur_code, bp_billing_ok, TRUE)
-book_currency = IF(COUNTIF(cur_count, MAX(cur_count)) > 1, "currency_tie",
-                   INDEX(cur_code, MATCH(MAX(cur_count), cur_count, 0)))
+bp_cur_first = AND(@bp_currency<>"",IFERROR(MATCH(@bp_currency,bp_currency,0)=@bp_id,FALSE))
+bp_cur_seq = IF(@bp_cur_first,COUNTIF(RUN(bp_cur_first),TRUE),"")
+cur_code = IFERROR(INDEX(bp_currency,MATCH(@cur_idx,bp_cur_seq,0)),"")
+cur_count = IF(@cur_code="",0,COUNTIFS(bp_currency,@cur_code,bp_billing_ok,TRUE))
+bp_billing_ok = AND(@bp_overlap_n<=1,NOT(@bp_same_conflict),NOT(@bp_inv_blank),NOT(@bp_invalid),NOT(@bp_cur_mixed),@bp_whole)
+book_currency = IF(COUNTIF(cur_count,MAX(cur_count))>1,"currency_tie",INDEX(cur_code,MATCH(MAX(cur_count),cur_count,0)))
 ```
 
   A tie makes every book-level figure `not_provided`, never a pick. Every cost SUMIFS below filters
@@ -430,32 +551,13 @@ book_currency = IF(COUNTIF(cur_count, MAX(cur_count)) > 1, "currency_tie",
 - **Formula:**
 
 ```
-map_valid = AND(map_customer_key <> "",
-                COUNTIFS(map_customer_key_type, map_customer_key_type, map_customer_key, map_customer_key,
-                         map_source_record_id, "<>" & map_source_record_id) = 0)
-cc_account = IF(NOT(decl_received), "",
-             IF(customer_key = "", "",
-             IF(customer_key_type = "source_record_id",
-                IF(COUNTIF(rev_account_id, customer_key) > 0, customer_key, ""),
-                IFERROR(IF(COUNTIF(rev_account_id,
-                       INDEX(map_source_record_id,
-                             MATCH(1, (map_customer_key_type = customer_key_type)
-                                      * (map_customer_key = customer_key) * map_valid, 0))) > 0,
-                       INDEX(map_source_record_id,
-                             MATCH(1, (map_customer_key_type = customer_key_type)
-                                      * (map_customer_key = customer_key) * map_valid, 0)), ""), ""))))
-cc_key_mapped = AND(decl_received, customer_key <> "",
-                    OR(AND(customer_key_type = "source_record_id", COUNTIF(rev_account_id, customer_key) > 0),
-                       ISNUMBER(MATCH(1, (map_customer_key_type = customer_key_type)
-                                         * (map_customer_key = customer_key) * map_valid, 0))))
-cc_attribution = IF(cc_account <> "", "direct",
-                 IF(AND(cc_pool <> "", cc_one_month,
-                        SUMIFS(al_driver_used, al_pool, cc_pool, al_month, cc_month) > 0), "allocated",
-                 "not_attributable"))
-cc_unalloc_reason = IF(cc_class <> "unallocated", "",
-                    IF(cc_key_mapped, "account_has_no_billing_rows",
-                    IF(cc_pool <> "", "pool_driver_missing",
-                    IF(customer_key <> "", "key_not_in_map", "shared_cost_no_confirmed_rule"))))
+map_valid = AND(@map_customer_key<>"",SUMPRODUCT(EXACT(map_customer_key_type,@map_customer_key_type)*EXACT(map_customer_key,@map_customer_key)*(1-EXACT(map_source_record_id,@map_source_record_id)))=0)    (single-cell array formula)
+cc_map_row = IF(OR(NOT(decl_received),@customer_key=""),0,IFERROR(MATCH(1,EXACT(map_customer_key_type,@customer_key_type)*EXACT(map_customer_key,@customer_key)*map_valid,0),0))    (single-cell array formula)
+cc_acct_ix = IF(OR(NOT(decl_received),@customer_key=""),0,IF(@customer_key_type="source_record_id",IFERROR(MATCH(TRUE,EXACT(rev_account_id,@customer_key),0),0),IF(@cc_map_row=0,0,IFERROR(MATCH(TRUE,EXACT(rev_account_id,INDEX(map_source_record_id,@cc_map_row)),0),0))))    (single-cell array formula)
+cc_account = IF(@cc_acct_ix=0,"",INDEX(rev_account_id,@cc_acct_ix))
+cc_key_mapped = AND(decl_received,@customer_key<>"",OR(AND(@customer_key_type="source_record_id",@cc_acct_ix>0),@cc_map_row>0))
+cc_attribution = IF(@cc_acct_ix>0,"direct",IF(AND(@cc_pool_ix>0,@cc_one_month,SUMIFS(al_driver_used,al_pool_ix,@cc_pool_ix,al_month,@cc_month)>0),"allocated","not_attributable"))
+cc_unalloc_reason = IF(@cc_class<>"unallocated","",IF(@cc_key_mapped,"account_has_no_billing_rows",IF(@cc_pool_ix>0,"pool_driver_missing",IF(@customer_key<>"","key_not_in_map","shared_cost_no_confirmed_rule"))))
 ```
 
   Rules inside the formula: a map row with a blank key is invalid (`map_valid` FALSE); a key that maps
@@ -488,34 +590,54 @@ cc_unalloc_reason = IF(cc_class <> "unallocated", "",
 - **Formula:**
 
 ```
-cc_pool = IF(OR(NOT(decl_received), cc_key_mapped), "",
-          IFERROR(INDEX(alloc_pool_id, MATCH(1,
-            (alloc_confirmed = TRUE)
-            * ((alloc_pool_category = "") + (alloc_pool_category = cost_category) > 0)
-            * ((alloc_pool_vendor = "") + (alloc_pool_vendor = cost_vendor) > 0)
-            * ((alloc_pool_line = "") + (alloc_pool_line = cost_line) > 0), 0)), ""))
-al_driver      = IF(al_rule = "proportional_to_usage_units", bp_units,
-                 IF(al_rule = "proportional_to_customer_driver", bp_cdrv, bp_revenue))   looked up by al_bp_key
-al_driver_used = IF(AND(bp_pre_ok, al_driver > 0), al_driver, 0)
-al_driver_sum  = SUMIFS(al_driver_used, al_pool, al_pool, al_month, al_month)
-al_pool_total  = SUMIFS(cc_amount, cc_pool, al_pool, cc_month, al_month, cc_hy_ok, TRUE,
-                        cc_one_month, TRUE, cc_cur, al_currency, cc_account, "")
-al_raw_cents   = IF(al_driver_sum = 0, 0, ROUND(al_pool_total * 100, 0) * al_driver_used / al_driver_sum)
-al_floor_cents = ROUNDDOWN(al_raw_cents, 0)
-al_rem         = al_raw_cents - al_floor_cents
-al_left_cents  = ROUND(al_pool_total * 100, 0) - SUMIFS(al_floor_cents, al_pool, al_pool, al_month, al_month)
-al_rank        = COUNTIFS(al_pool, al_pool, al_month, al_month, al_rem, ">" & al_rem)
-                 + COUNTIFS(al_pool, al_pool, al_month, al_month, al_rem, al_rem, al_account, "<" & al_account) + 1
-al_amount      = (al_floor_cents + IF(AND(al_driver_used > 0, al_rank <= al_left_cents), 1, 0)) / 100
-al_n           = INDEX(bp_n, MATCH(al_bp_key, bp_key, 0))
-al_placed_amount = IF(al_n = 1, al_amount, 0)
-al_long_amount   = IF(al_n > 1, al_amount, 0)
-bp_alloc_cost  = SUMIFS(al_placed_amount, al_bp_key, bp_key)
-book_unalloc_pool_longperiod = SUM(al_long_amount)       (reason pool_cost_period_not_monthly)
+cc_pool_ix = IF(OR(NOT(decl_received),@cc_key_mapped),0,IFERROR(MATCH(1,(alloc_confirmed=TRUE)*(((alloc_pool_category="")+EXACT(alloc_pool_category,@cost_category))>0)*(((alloc_pool_vendor="")+EXACT(alloc_pool_vendor,@cost_vendor))>0)*(((alloc_pool_line="")+EXACT(alloc_pool_line,@cost_line))>0),0),0))    (single-cell array formula)
+cc_pool = IF(@cc_pool_ix=0,"",INDEX(alloc_pool_id,@cc_pool_ix))
+al_row = ROW()-1
+al_pool_ix = INT((@al_row-1)/ROWS(bp_id))+1
+al_bp_id = MOD(@al_row-1,ROWS(bp_id))+1
+al_pool = INDEX(alloc_pool_id,@al_pool_ix)
+al_account = INDEX(bp_account,@al_bp_id)
+al_acct_ix = INDEX(bp_acct_ix,@al_bp_id)
+al_acct_sort = INDEX(rv_acct_sort,@al_acct_ix)
+al_month = INDEX(bp_month,@al_bp_id)
+al_currency = INDEX(bp_currency,@al_bp_id)
+al_n = INDEX(bp_n,@al_bp_id)
+al_pool_total = SUMIFS(cc_amount,cc_pool_ix,@al_pool_ix,cc_month,@al_month,cc_hy_ok,TRUE,cc_one_month,TRUE,cc_cur,@al_currency,cc_acct_ix,0)
+al_rule = IF(INDEX(alloc_confirmed,@al_pool_ix)=TRUE,INDEX(alloc_rule_id,@al_pool_ix),"")
+al_driver = IF(@al_rule="",0,IF(@al_rule="proportional_to_usage_units",INDEX(bp_units,@al_bp_id),IF(@al_rule="proportional_to_customer_driver",INDEX(bp_cdrv,@al_bp_id),INDEX(bp_revenue,@al_bp_id))))
+al_driver_used = IF(AND(@al_rule<>"",INDEX(bp_pre_ok,@al_bp_id),INDEX(bp_has_direct,@al_bp_id),@al_driver>0),@al_driver,0)
+al_driver_sum = SUMIFS(al_driver_used,al_pool_ix,@al_pool_ix,al_month,@al_month)
+al_raw_cents = IF(@al_driver_sum=0,0,ROUND(@al_pool_total*100,0)*@al_driver_used/@al_driver_sum)
+al_floor_cents = ROUNDDOWN(@al_raw_cents,0)
+al_rem = @al_raw_cents-@al_floor_cents
+al_left_cents = ROUND(@al_pool_total*100,0)-SUMIFS(al_floor_cents,al_pool_ix,@al_pool_ix,al_month,@al_month)
+al_rank = SUMPRODUCT((al_pool_ix=@al_pool_ix)*(al_month=@al_month)*(((al_rem-@al_rem)>(0.000000001+0.000000000000001*ROUND(@al_pool_total*100,0)))+(ABS(al_rem-@al_rem)<=(0.000000001+0.000000000000001*ROUND(@al_pool_total*100,0)))*(al_acct_sort<@al_acct_sort)))+1
+al_amount = (@al_floor_cents+IF(AND(@al_driver_used>0,@al_rank<=@al_left_cents),1,0))/100
+al_placed_amount = IF(@al_n=1,@al_amount,0)
+al_long_amount = IF(@al_n>1,@al_amount,0)
+al_rule_alt = IF(INDEX(alloc_alt_confirmed,@al_pool_ix)=TRUE,INDEX(alloc_alt_rule_id,@al_pool_ix),"")
+al_driver_alt = IF(@al_rule_alt="",0,IF(@al_rule_alt="proportional_to_usage_units",INDEX(bp_units,@al_bp_id),IF(@al_rule_alt="proportional_to_customer_driver",INDEX(bp_cdrv,@al_bp_id),INDEX(bp_revenue,@al_bp_id))))
+al_driver_used_alt = IF(AND(@al_rule_alt<>"",INDEX(bp_pre_ok,@al_bp_id),INDEX(bp_has_direct,@al_bp_id),@al_driver_alt>0),@al_driver_alt,0)
+al_driver_sum_alt = SUMIFS(al_driver_used_alt,al_pool_ix,@al_pool_ix,al_month,@al_month)
+al_raw_cents_alt = IF(@al_driver_sum_alt=0,0,ROUND(@al_pool_total*100,0)*@al_driver_used_alt/@al_driver_sum_alt)
+al_floor_cents_alt = ROUNDDOWN(@al_raw_cents_alt,0)
+al_rem_alt = @al_raw_cents_alt-@al_floor_cents_alt
+al_left_cents_alt = ROUND(@al_pool_total*100,0)-SUMIFS(al_floor_cents_alt,al_pool_ix,@al_pool_ix,al_month,@al_month)
+al_rank_alt = SUMPRODUCT((al_pool_ix=@al_pool_ix)*(al_month=@al_month)*(((al_rem_alt-@al_rem_alt)>(0.000000001+0.000000000000001*ROUND(@al_pool_total*100,0)))+(ABS(al_rem_alt-@al_rem_alt)<=(0.000000001+0.000000000000001*ROUND(@al_pool_total*100,0)))*(al_acct_sort<@al_acct_sort)))+1
+al_amount_alt = (@al_floor_cents_alt+IF(AND(@al_driver_used_alt>0,@al_rank_alt<=@al_left_cents_alt),1,0))/100
+al_placed_amount_alt = IF(@al_n=1,@al_amount_alt,0)
+al_long_amount_alt = IF(@al_n>1,@al_amount_alt,0)
+rv_k1 = SUMPRODUCT(IFERROR(UNICODE(MID(@rev_account_id,{1;2;3;4;5;6;7},1)),0)*128^{6;5;4;3;2;1;0})    (single-cell array formula)
+rv_k2 = SUMPRODUCT(IFERROR(UNICODE(MID(@rev_account_id,{8;9;10;11;12;13;14},1)),0)*128^{6;5;4;3;2;1;0})    (single-cell array formula)
+rv_k3 = SUMPRODUCT(IFERROR(UNICODE(MID(@rev_account_id,{15;16;17;18;19;20;21},1)),0)*128^{6;5;4;3;2;1;0})    (single-cell array formula)
+rv_acct_sort = IF(@rv_acct_first,SUMPRODUCT(rv_acct_first*((rv_k1<@rv_k1)+(rv_k1=@rv_k1)*((rv_k2<@rv_k2)+(rv_k2=@rv_k2)*((rv_k3<@rv_k3)+(rv_k3=@rv_k3)*(rv_acct_ix<@rv_acct_ix)))))+1,"")
+rv_key_bad = AND(@rv_acct_first,OR(LEN(@rev_account_id)>21,SUMPRODUCT(--(IFERROR(UNICODE(MID(@rev_account_id,{1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16;17;18;19;20;21},1)),0)>127))>0,SUMPRODUCT(rv_acct_first*(rv_k1=@rv_k1)*(rv_k2=@rv_k2)*(rv_k3=@rv_k3))>1))    (single-cell array formula)
+bp_alloc_cost = SUMIFS(al_placed_amount,al_bp_id,@bp_id)
+bp_alloc_cost_alt = SUMIFS(al_placed_amount_alt,al_bp_id,@bp_id)
 ```
 
   `al_currency` is the period's billing currency. The method C driver is `bp_cdrv =
-  SUMIFS(drv_amount, drv_account_id, bp_account, drv_month, bp_month)`. A blank driver gets no share and
+  SUMPRODUCT(EXACT(drv_account_id, @bp_account) * (drv_month = @bp_month) * drv_amount)`. A blank driver gets no share and
   is counted. `proportional_to_invoiced_amount` gives every account the same result on a pool by
   construction, is never a default, and is used only when the customer confirms it by id; the readout
   says so. Every allocated row is labelled "allocated". The alternative run repeats the block with
@@ -536,60 +658,68 @@ book_unalloc_pool_longperiod = SUM(al_long_amount)       (reason pool_cost_perio
 - **Formula:**
 
 ```
-bp_key       = bp_account & "|" & TEXT(bp_start, "yyyy-mm-dd")
-bp_month     = DATE(YEAR(bp_start), MONTH(bp_start), 1)
-bp_lines     = COUNTIFS(rev_account_id, bp_account, rev_period_start, bp_start, rev_period_end, bp_end)
-bp_inv_blank = COUNTIFS(rev_account_id, bp_account, rev_period_start, bp_start, rev_invoiced_amount, "") > 0
-bp_invoiced  = SUMIFS(rev_invoiced_amount, rev_account_id, bp_account, rev_period_start, bp_start)
-bp_discount  = SUMIFS(rev_discount_amount, rev_account_id, bp_account, rev_period_start, bp_start)
-bp_credit    = SUMIFS(rev_credit_amount, rev_account_id, bp_account, rev_period_start, bp_start)
-bp_list      = SUMIFS(rev_list_amount, rev_account_id, bp_account, rev_period_start, bp_start)
-bp_units     = SUMIFS(rev_usage_units, rev_account_id, bp_account, rev_period_start, bp_start)
-bp_usage_amount = SUMIFS(rev_usage_amount, rev_account_id, bp_account, rev_period_start, bp_start)
-bp_units_present = COUNTIFS(rev_account_id, bp_account, rev_period_start, bp_start, rev_usage_units, "<>") > 0
-bp_usage_present = COUNTIFS(rev_account_id, bp_account, rev_period_start, bp_start, rev_usage_amount, "<>") > 0
-bp_recurring_fee = SUMIFS(rev_invoiced_amount, rev_account_id, bp_account, rev_period_start, bp_start,
-                          rev_line_type, "recurring")
-bp_currency  = INDEX(rev_currency, MATCH(1, (rev_account_id = bp_account) * (rev_period_start = bp_start), 0))
-bp_cur_mixed = COUNTIFS(rev_account_id, bp_account, rev_period_start, bp_start, rev_currency, "<>" & bp_currency) > 0
-bp_plan      = IFERROR(INDEX(rev_plan, MATCH(1, (rev_account_id = bp_account) * (rev_period_start = bp_start)
-                                             * (rev_line_type = "recurring"), 0)),
-                       INDEX(rev_plan, MATCH(1, (rev_account_id = bp_account) * (rev_period_start = bp_start), 0)))
-bp_min_line  = MINIFS(rev_invoiced_amount, rev_account_id, bp_account, rev_period_start, bp_start)
-bp_list_present = (COUNTIFS(rev_account_id, bp_account, rev_period_start, bp_start, rev_list_amount, "<>") = bp_lines)
-bp_invalid   = OR(bp_invoiced < 0, bp_min_line < 0, bp_discount < 0, bp_credit < 0,
-                  AND(bp_list_present, bp_list < bp_invoiced + bp_discount + bp_credit))
-bp_overlap_n = COUNTIFS(bp_account, bp_account, bp_start, "<=" & bp_end, bp_end, ">=" & bp_start)
-bp_pre_flag  = IF(bp_overlap_n > 1, "period_billing_conflict",
-               IF(bp_inv_blank, "revenue_blank",
-               IF(bp_invalid, "invalid_money_value",
-               IF(NOT(bp_whole), "period_not_whole_months",
-               IF(OR(bp_start < cost_cov_start, bp_end > cost_cov_end), "period_outside_cost_coverage",
-               IF(OR(bp_currency <> book_currency, bp_cur_mixed), "period_currency_mismatch", "ok"))))))
-bp_pre_ok    = (bp_pre_flag = "ok")
-
-cc_period_start = MAXIFS(bp_start, bp_account, cc_account, bp_start, "<=" & cost_start, bp_end, ">=" & cost_end)
-                  (0 when no period contains the whole range)
-cc_period_key   = IF(cc_period_start = 0, "", cc_account & "|" & TEXT(cc_period_start, "yyyy-mm-dd"))
-cc_flag = IF(cc_hy_flag <> "ok", cc_hy_flag,
-          IF(cc_cur <> book_currency, "cost_currency_not_book",
-          IF(cc_pool <> "",
-             IF(NOT(cc_one_month), "cost_straddles_periods",
-                IF(COUNTIFS(bp_month, cc_month) = 0, "cost_outside_billing_periods", "ok")),
-          IF(cc_account = "", "ok",
-             IF(cc_period_start = 0,
-                IF(COUNTIFS(bp_account, cc_account, bp_start, "<=" & cost_end, bp_end, ">=" & cost_start) > 0,
-                   "cost_straddles_periods", "cost_outside_billing_periods"),
-                IF(INDEX(bp_pre_ok, MATCH(cc_period_key, bp_key, 0)), "ok", "cost_outside_billing_periods"))))))
-cc_class = IF(cc_hy_flag <> "ok", "hygiene_excluded",
-           IF(cc_flag <> "ok", "excluded",
-           IF(cc_attribution = "not_attributable", "unallocated", "in_customer_period")))
-bp_direct_cost = SUMIFS(cc_amount, cc_period_key, bp_key, cc_class, "in_customer_period", cc_attribution, "direct")
-bp_has_cost    = (COUNTIFS(cc_period_key, bp_key, cc_class, "in_customer_period") > 0)
-                 + (COUNTIFS(al_bp_key, bp_key, al_placed_amount, ">0") > 0) > 0
-bp_flag        = IF(bp_pre_flag <> "ok", bp_pre_flag, IF(bp_has_cost, "ok", "period_no_cost_rows"))
-bp_aligned     = AND(decl_received, bp_flag = "ok")
-bp_be_use      = AND(bp_aligned, bp_units_present, bp_usage_present)
+rv_row = ROW()-1
+rv_valid = AND(@rev_account_id<>"",ISNUMBER(@rev_period_start),ISNUMBER(@rev_period_end),@rev_period_end>=@rev_period_start)
+rv_cur = UPPER(@rev_currency)
+rv_acct_ix = IF(@rev_account_id="",0,IFERROR(MATCH(TRUE,EXACT(rev_account_id,@rev_account_id),0),0))    (single-cell array formula)
+rv_acct_first = AND(@rv_acct_ix>0,@rv_acct_ix=@rv_row)
+rv_acct_seq = IF(@rv_acct_first,COUNTIF(RUN(rv_acct_first),TRUE),"")
+rv_plan_ix = IF(@rev_plan="",0,IFERROR(MATCH(TRUE,EXACT(rev_plan,@rev_plan),0),0))    (single-cell array formula)
+rv_plan_first = AND(@rv_plan_ix>0,@rv_plan_ix=@rv_row)
+rv_plan_seq = IF(@rv_plan_first,COUNTIF(RUN(rv_plan_first),TRUE),"")
+rv_period_first = AND(@rv_valid,COUNTIFS(rv_acct_ix,@rv_acct_ix,rev_period_start,@rev_period_start,rev_period_end,@rev_period_end,rv_valid,TRUE,rv_row,"<"&@rv_row)=0)
+rv_period_seq = IF(@rv_period_first,COUNTIF(RUN(rv_period_first),TRUE),"")
+rv_idkey = @rv_acct_ix&"|"&@rev_period_start&"|"&@rev_period_end&"|"&@rev_line_type&"|"&@rv_plan_ix
+rv_rowkey = @rv_idkey&"|"&@rv_cur&"|"&@rev_list_amount&"|"&@rev_invoiced_amount&"|"&@rev_discount_amount&"|"&@rev_credit_amount&"|"&@rev_usage_units&"|"&@rev_usage_amount&"|"&@rev_committed_amount
+rv_line_grp = IFERROR(MATCH(TRUE,EXACT(rv_idkey,@rv_idkey),0),0)    (single-cell array formula)
+rv_row_grp = IFERROR(MATCH(TRUE,EXACT(rv_rowkey,@rv_rowkey),0),0)    (single-cell array formula)
+rv_conflict = AND(@rv_valid,COUNTIFS(rv_line_grp,@rv_line_grp,rv_valid,TRUE)>COUNTIFS(rv_row_grp,@rv_row_grp,rv_valid,TRUE))
+rv_dup = AND(@rv_valid,COUNTIFS(rv_row_grp,@rv_row_grp,rv_row,"<"&@rv_row,rv_valid,TRUE)>0)
+rv_keep = AND(@rv_valid,NOT(@rv_dup))
+cur_idx = ROW()-1
+cost_row_id = ROW()-1
+cc_period_start = IF(@cc_acct_ix=0,0,MAXIFS(bp_start,bp_acct_ix,@cc_acct_ix,bp_start,"<="&@cost_start,bp_end,">="&@cost_end))
+cc_period_id = IF(@cc_period_start=0,0,MAXIFS(bp_id,bp_acct_ix,@cc_acct_ix,bp_start,@cc_period_start,bp_end,">="&@cost_end))
+cc_period_key = IF(@cc_period_id=0,"",INDEX(bp_key,@cc_period_id))
+cc_flag = IF(@cc_hy_flag<>"ok",@cc_hy_flag,IF(@cc_cur<>book_currency,"cost_currency_not_book",IF(@cc_pool_ix>0,IF(NOT(@cc_one_month),"cost_straddles_periods",IF(COUNTIFS(bp_month,@cc_month)=0,"cost_outside_billing_periods","ok")),IF(@cc_acct_ix=0,"ok",IF(@cc_period_id=0,IF(COUNTIFS(bp_acct_ix,@cc_acct_ix,bp_start,"<="&@cost_end,bp_end,">="&@cost_start,bp_pre_ok,TRUE)>0,"cost_straddles_periods","cost_outside_billing_periods"),IF(INDEX(bp_pre_ok,@cc_period_id),"ok",IF(INDEX(bp_pre_flag,@cc_period_id)="period_currency_mismatch","period_currency_mismatch","cost_outside_billing_periods")))))))
+cc_class = IF(@cc_hy_flag<>"ok","hygiene_excluded",IF(@cc_flag<>"ok","excluded",IF(@cc_attribution="not_attributable","unallocated","in_customer_period")))
+bp_id = ROW()-1
+bp_src = IFERROR(MATCH(@bp_id,rv_period_seq,0),0)
+bp_acct_ix = IF(@bp_src=0,0,INDEX(rv_acct_ix,@bp_src))
+bp_account = IF(@bp_src=0,"",INDEX(rev_account_id,@bp_src))
+bp_start = IF(@bp_src=0,0,INDEX(rev_period_start,@bp_src))
+bp_end = IF(@bp_src=0,0,INDEX(rev_period_end,@bp_src))
+bp_key = @bp_account&"|"&TEXT(@bp_start,"yyyy-mm-dd")
+bp_month = DATE(YEAR(@bp_start),MONTH(@bp_start),1)
+bp_currency = IF(@bp_src=0,"",INDEX(rv_cur,@bp_src))
+bp_cur_mixed = COUNTIFS(rv_acct_ix,@bp_acct_ix,rev_period_start,@bp_start,rev_period_end,@bp_end,rv_keep,TRUE,rv_cur,"<>"&@bp_currency)>0
+bp_lines = COUNTIFS(rv_acct_ix,@bp_acct_ix,rev_period_start,@bp_start,rev_period_end,@bp_end,rv_keep,TRUE)
+bp_inv_blank = COUNTIFS(rv_acct_ix,@bp_acct_ix,rev_period_start,@bp_start,rev_period_end,@bp_end,rv_keep,TRUE,rev_invoiced_amount,"")>0
+bp_same_conflict = COUNTIFS(rv_acct_ix,@bp_acct_ix,rev_period_start,@bp_start,rev_period_end,@bp_end,rv_conflict,TRUE)>0
+bp_invoiced = SUMIFS(rev_invoiced_amount,rv_acct_ix,@bp_acct_ix,rev_period_start,@bp_start,rev_period_end,@bp_end,rv_keep,TRUE)
+bp_discount = SUMIFS(rev_discount_amount,rv_acct_ix,@bp_acct_ix,rev_period_start,@bp_start,rev_period_end,@bp_end,rv_keep,TRUE)
+bp_credit = SUMIFS(rev_credit_amount,rv_acct_ix,@bp_acct_ix,rev_period_start,@bp_start,rev_period_end,@bp_end,rv_keep,TRUE)
+bp_list = SUMIFS(rev_list_amount,rv_acct_ix,@bp_acct_ix,rev_period_start,@bp_start,rev_period_end,@bp_end,rv_keep,TRUE)
+bp_units = SUMIFS(rev_usage_units,rv_acct_ix,@bp_acct_ix,rev_period_start,@bp_start,rev_period_end,@bp_end,rv_keep,TRUE)
+bp_usage_amount = SUMIFS(rev_usage_amount,rv_acct_ix,@bp_acct_ix,rev_period_start,@bp_start,rev_period_end,@bp_end,rv_keep,TRUE)
+bp_units_present = COUNTIFS(rv_acct_ix,@bp_acct_ix,rev_period_start,@bp_start,rev_period_end,@bp_end,rv_keep,TRUE,rev_usage_units,"<>")>0
+bp_usage_present = COUNTIFS(rv_acct_ix,@bp_acct_ix,rev_period_start,@bp_start,rev_period_end,@bp_end,rv_keep,TRUE,rev_usage_amount,"<>")>0
+bp_recurring_fee = SUMIFS(rev_invoiced_amount,rv_acct_ix,@bp_acct_ix,rev_period_start,@bp_start,rev_period_end,@bp_end,rv_keep,TRUE,rev_line_type,"recurring")
+bp_plan_ix = IF(@bp_src=0,0,IFERROR(INDEX(rv_plan_ix,MATCH(1,(rv_acct_ix=@bp_acct_ix)*(rev_period_start=@bp_start)*(rev_period_end=@bp_end)*(rev_line_type="recurring")*rv_keep,0)),INDEX(rv_plan_ix,@bp_src)))    (single-cell array formula)
+bp_plan = IF(@bp_plan_ix=0,"",INDEX(rev_plan,@bp_plan_ix))
+bp_min_line = MINIFS(rev_invoiced_amount,rv_acct_ix,@bp_acct_ix,rev_period_start,@bp_start,rev_period_end,@bp_end,rv_keep,TRUE)
+bp_list_present = COUNTIFS(rv_acct_ix,@bp_acct_ix,rev_period_start,@bp_start,rev_period_end,@bp_end,rv_keep,TRUE,rev_list_amount,"<>")=@bp_lines
+bp_invalid = OR(@bp_invoiced<0,@bp_min_line<0,@bp_discount<0,@bp_credit<0,AND(@bp_list_present,@bp_list<@bp_invoiced+@bp_discount+@bp_credit))
+bp_overlap_n = COUNTIFS(bp_acct_ix,@bp_acct_ix,bp_start,"<="&@bp_end,bp_end,">="&@bp_start)
+bp_cdrv = SUMPRODUCT(EXACT(drv_account_id,@bp_account)*(drv_month=@bp_month)*drv_amount)
+bp_pre_flag = IF(OR(@bp_overlap_n>1,@bp_same_conflict),"period_billing_conflict",IF(@bp_inv_blank,"revenue_blank",IF(@bp_invalid,"invalid_money_value",IF(NOT(@bp_whole),"period_not_whole_months",IF(OR(@bp_start<cost_cov_start,@bp_end>cost_cov_end),"period_outside_cost_coverage",IF(OR(@bp_currency<>book_currency,@bp_cur_mixed),"period_currency_mismatch","ok"))))))
+bp_pre_ok = @bp_pre_flag="ok"
+bp_has_direct = COUNTIFS(cc_period_id,@bp_id,cc_flag,"ok",cc_acct_ix,">0")>0
+bp_has_cost = ((COUNTIFS(cc_period_id,@bp_id,cc_class,"in_customer_period")>0)+(COUNTIFS(al_bp_id,@bp_id,al_placed_amount,">0")>0))>0
+bp_flag = IF(@bp_pre_flag<>"ok",@bp_pre_flag,IF(@bp_has_cost,"ok","period_no_cost_rows"))
+bp_aligned = AND(decl_received,@bp_flag="ok")
+bp_be_use = AND(@bp_aligned,@bp_units_present,@bp_usage_present)
+bp_direct_cost = SUMIFS(cc_amount,cc_period_id,@bp_id,cc_class,"in_customer_period",cc_attribution,"direct")
 ```
 
   A cost row that straddles two billing periods is excluded and counted with its dollars; it is not split
@@ -620,17 +750,13 @@ bp_be_use      = AND(bp_aligned, bp_units_present, bp_usage_present)
 - **Formula:**
 
 ```
-bp_revenue       = SUMIFS(rev_invoiced_amount, rev_account_id, bp_account, rev_period_start, bp_start,
-                          rev_line_type, "<>one_time", rev_line_type, "<>setup")
-bp_one_time      = SUMIFS(rev_invoiced_amount, rev_account_id, bp_account, rev_period_start, bp_start,
-                          rev_line_type, "one_time")
-                 + SUMIFS(rev_invoiced_amount, rev_account_id, bp_account, rev_period_start, bp_start,
-                          rev_line_type, "setup")
-bp_attributed_cost = bp_direct_cost + bp_alloc_cost
-bp_result        = IF(AND(decl_received, bp_aligned), bp_revenue - bp_attributed_cost, "no result")
-bp_result_num    = IF(bp_aligned, bp_revenue - bp_attributed_cost, 0)
-bp_result_pct    = IF(NOT(bp_aligned), "", IF(bp_revenue > 0, ROUND(bp_result_num / bp_revenue, 4), "zero_revenue"))
-bp_alloc_share   = IF(bp_attributed_cost = 0, "", bp_alloc_cost / bp_attributed_cost)
+bp_revenue = SUMIFS(rev_invoiced_amount,rv_acct_ix,@bp_acct_ix,rev_period_start,@bp_start,rev_period_end,@bp_end,rv_keep,TRUE,rev_line_type,"<>one_time",rev_line_type,"<>setup")
+bp_one_time = SUMIFS(rev_invoiced_amount,rv_acct_ix,@bp_acct_ix,rev_period_start,@bp_start,rev_period_end,@bp_end,rv_keep,TRUE,rev_line_type,"one_time")+SUMIFS(rev_invoiced_amount,rv_acct_ix,@bp_acct_ix,rev_period_start,@bp_start,rev_period_end,@bp_end,rv_keep,TRUE,rev_line_type,"setup")
+bp_attributed_cost = @bp_direct_cost+@bp_alloc_cost
+bp_result = IF(AND(decl_received,@bp_aligned),@bp_revenue-@bp_attributed_cost,"no result")
+bp_result_num = IF(@bp_aligned,@bp_revenue-@bp_attributed_cost,0)
+bp_result_pct = IF(NOT(@bp_aligned),"",IF(@bp_revenue>0,ROUND(@bp_result_num/@bp_revenue,4),"zero_revenue"))
+bp_alloc_share = IF(@bp_attributed_cost=0,"",@bp_alloc_cost/@bp_attributed_cost)
 ```
 
   A zero-revenue period with cost above 0 is kept: the result is minus the cost and the percentage reads
@@ -649,21 +775,22 @@ bp_alloc_share   = IF(bp_attributed_cost = 0, "", bp_alloc_cost / bp_attributed_
 - **Formula:**
 
 ```
-book_valid_cost      = SUMIFS(cc_amount, cc_hy_ok, TRUE, cc_cur, book_currency)
-book_placed_direct   = SUM(bp_direct_cost)                       (measured on Calc_Period)
-book_placed_alloc    = SUM(al_placed_amount)                     (measured on Calc_Alloc)
-book_unalloc_pool_longperiod = SUM(al_long_amount)               (measured on Calc_Alloc)
-book_unalloc_cost    = SUMIFS(cc_amount, cc_class, "unallocated", cc_cur, book_currency)
-                       + book_unalloc_pool_longperiod
-book_excluded_cost   = SUMIFS(cc_amount, cc_class, "excluded", cc_hy_ok, TRUE, cc_cur, book_currency)
-book_recon_gap       = book_valid_cost - (book_placed_direct + book_placed_alloc
-                                          + book_unalloc_cost + book_excluded_cost)
-book_recon_ok        = ABS(ROUND(book_recon_gap, 6)) <= 0.005 * COUNTIFS(al_rank, 1, al_pool_total, ">0")
-book_unalloc_share   = IF(book_valid_cost = 0, "", book_unalloc_cost / book_valid_cost)
-book_alloc_share     = IF(book_valid_cost = 0, "", book_placed_alloc / book_valid_cost)
-book_attr_coverage   = IF(book_valid_cost = 0, "", (book_placed_direct + book_placed_alloc) / book_valid_cost)
-readout_state        = IF(NOT(decl_received), "cost_basis_not_declared",
-                       IF(book_unalloc_share > p_unalloc_cap, "upper_bound", "ready"))
+book_billing_rows = COUNTIF(rv_valid,TRUE)
+book_periods = ROWS(bp_id)
+book_cost_rows = ROWS(cost_row_id)
+book_cost_valid_rows = COUNTIF(cc_hy_ok,TRUE)
+book_valid_cost = SUMIFS(cc_amount,cc_hy_ok,TRUE,cc_cur,book_currency)
+book_placed_direct = SUM(bp_direct_cost)
+book_placed_alloc = SUM(al_placed_amount)
+book_unalloc_pool_longperiod = SUM(al_long_amount)
+book_unalloc_cost = SUMIFS(cc_amount,cc_class,"unallocated",cc_cur,book_currency)+book_unalloc_pool_longperiod
+book_excluded_cost = SUMIFS(cc_amount,cc_class,"excluded",cc_hy_ok,TRUE,cc_cur,book_currency)
+book_recon_gap = book_valid_cost-(book_placed_direct+book_placed_alloc+book_unalloc_cost+book_excluded_cost)
+book_recon_ok = ROUND(book_recon_gap,2)=0
+book_unalloc_share = IF(book_valid_cost=0,"",book_unalloc_cost/book_valid_cost)
+book_alloc_share = IF(book_valid_cost=0,"",book_placed_alloc/book_valid_cost)
+book_attr_coverage = IF(book_valid_cost=0,"",(book_placed_direct+book_placed_alloc)/book_valid_cost)
+readout_state = IF(NOT(decl_received),"cost_basis_not_declared",IF(book_unalloc_share>p_unalloc_cap,"upper_bound","ready"))
 ```
 
   The one reconciliation tolerance is half a cent per allocated pool-month (the pool total is rounded to
@@ -689,36 +816,36 @@ readout_state        = IF(NOT(decl_received), "cost_basis_not_declared",
 - **Formula:**
 
 ```
-ac_periods = COUNTIFS(bp_account, ac_id, bp_aligned, TRUE)
-ac_months  = SUMIFS(bp_n, bp_account, ac_id, bp_aligned, TRUE)
-ac_revenue = SUMIFS(bp_revenue, bp_account, ac_id, bp_aligned, TRUE)
-ac_direct_cost = SUMIFS(bp_direct_cost, bp_account, ac_id, bp_aligned, TRUE)
-ac_alloc_cost  = SUMIFS(bp_alloc_cost, bp_account, ac_id, bp_aligned, TRUE)
-ac_attributed_cost = ac_direct_cost + ac_alloc_cost
-ac_result      = ac_revenue - ac_attributed_cost
-ac_result_pct  = IF(ac_revenue > 0, ROUND(ac_result / ac_revenue, 4), "zero_revenue")
-ac_confidence  = IF(ac_alloc_cost > 0, "allocated", "direct")
-ac_band        = IF(ac_periods = 0, "not_scored",
-                 IF(ac_result < 0, "negative",
-                 IF(ac_revenue = 0, "not_scored",
-                 IF(ac_result_pct <= p_band_thin_max, "thin", "healthy"))))
-ac_last_start  = MAXIFS(bp_start, bp_account, ac_id, bp_aligned, TRUE)
-ac_plan        = INDEX(bp_plan, MATCH(1, (bp_account = ac_id) * (bp_start = ac_last_start), 0))
-win_start      = MINIFS(bp_start, bp_aligned, TRUE)
-ac_a3_amount   = SUMIFS(crn_amount, crn_account_id, ac_id, crn_note_type, "refund",
-                        crn_date, ">=" & win_start, crn_date, "<=" & win_end)
-                 + SUMIFS(crn_amount, crn_account_id, ac_id, crn_note_type, "credit_note_unapplied",
-                          crn_date, ">=" & win_start, crn_date, "<=" & win_end)
-ac_a3_applied  = SUMIFS(crn_amount, crn_account_id, ac_id, crn_note_type, "credit_note_applied",
-                        crn_date, ">=" & win_start, crn_date, "<=" & win_end)   (display only, never subtracted)
-ac_a3_flag     = (ac_a3_amount > 0)
-ac_revenue_less_a3 = ac_revenue - ac_a3_amount
-book_scored    = COUNTIF(ac_periods, ">0")
-book_revenue   = SUMIFS(ac_revenue, ac_periods, ">0")
-book_attributed_cost = SUMIFS(ac_attributed_cost, ac_periods, ">0")
-book_result    = book_revenue - book_attributed_cost
-book_result_pct = IF(book_scored >= p_min_accounts, IF(book_revenue > 0, book_result / book_revenue,
-                     "zero_revenue"), "totals only")
+ac_idx = ROW()-1
+ac_ix = IFERROR(MATCH(@ac_idx,rv_acct_seq,0),0)
+ac_id = IF(@ac_ix=0,"",INDEX(rev_account_id,@ac_ix))
+ac_periods = COUNTIFS(bp_acct_ix,@ac_ix,bp_aligned,TRUE)
+ac_months = SUMIFS(bp_n,bp_acct_ix,@ac_ix,bp_aligned,TRUE)
+ac_revenue = SUMIFS(bp_revenue,bp_acct_ix,@ac_ix,bp_aligned,TRUE)
+ac_direct_cost = SUMIFS(bp_direct_cost,bp_acct_ix,@ac_ix,bp_aligned,TRUE)
+ac_alloc_cost = SUMIFS(bp_alloc_cost,bp_acct_ix,@ac_ix,bp_aligned,TRUE)
+ac_attributed_cost = @ac_direct_cost+@ac_alloc_cost
+ac_result = @ac_revenue-@ac_attributed_cost
+ac_result_pct = IF(@ac_revenue>0,ROUND(@ac_result/@ac_revenue,4),"zero_revenue")
+ac_confidence = IF(@ac_alloc_cost>0,"allocated","direct")
+ac_band = IF(@ac_periods=0,"not_scored",IF(@ac_result<0,"negative",IF(@ac_revenue=0,"not_scored",IF(@ac_result_pct<=p_band_thin_max,"thin","healthy"))))
+ac_last_start = MAXIFS(bp_start,bp_acct_ix,@ac_ix,bp_aligned,TRUE)
+ac_last_id = IF(@ac_periods=0,0,MAXIFS(bp_id,bp_acct_ix,@ac_ix,bp_start,@ac_last_start,bp_aligned,TRUE))
+ac_plan_ix = IF(@ac_last_id=0,0,INDEX(bp_plan_ix,@ac_last_id))
+ac_plan = IF(@ac_plan_ix=0,"",INDEX(rev_plan,@ac_plan_ix))
+win_start = MINIFS(bp_start,bp_aligned,TRUE)
+win_end = MAXIFS(bp_end,bp_aligned,TRUE)
+recent_start = EDATE(DATE(YEAR(win_end),MONTH(win_end),1),-2)
+ac_a3_amount = (SUMPRODUCT(EXACT(crn_account_id,@ac_id)*(crn_note_type="refund")*(crn_date>=win_start)*(crn_date<=win_end)*crn_amount)+SUMPRODUCT(EXACT(crn_account_id,@ac_id)*(crn_note_type="credit_note_unapplied")*(crn_date>=win_start)*(crn_date<=win_end)*crn_amount))
+ac_a3_applied = SUMPRODUCT(EXACT(crn_account_id,@ac_id)*(crn_note_type="credit_note_applied")*(crn_date>=win_start)*(crn_date<=win_end)*crn_amount)
+ac_a3_flag = @ac_a3_amount>0
+ac_revenue_less_a3 = @ac_revenue-@ac_a3_amount
+book_scored = COUNTIF(ac_periods,">0")
+book_revenue = SUMIFS(ac_revenue,ac_periods,">0")
+book_attributed_cost = SUMIFS(ac_attributed_cost,ac_periods,">0")
+book_result = book_revenue-book_attributed_cost
+book_result_pct = IF(book_scored>=p_min_accounts,IF(book_revenue>0,book_result/book_revenue,"zero_revenue"),"totals only")
+label_declared_cost = "contribution margin, customer-supplied cost basis"
 ```
 
   The book percentage is pooled (sum of results over sum of revenue), not a mean of ratios.
@@ -745,45 +872,30 @@ book_result_pct = IF(book_scored >= p_min_accounts, IF(book_revenue > 0, book_re
 - **Formula:** on `Check`, one row per account in `ck_account`:
 
 ```
-ck_rev  = SUMPRODUCT((rev_account_id = ck_account) * (rev_line_type <> "one_time") * (rev_line_type <> "setup")
-                     * (COUNTIFS(bp_account, rev_account_id, bp_start, rev_period_start, bp_aligned, TRUE) > 0)
-                     * rev_invoiced_amount)
-ck_cost = SUMPRODUCT((cc_account = ck_account) * (cc_class = "in_customer_period") * (cc_attribution = "direct")
-                     * cc_amount) + SUMIFS(al_placed_amount, al_account, ck_account)
-ck_neg  = (ck_cost > ck_rev)
-chk_revenue  = (SUM(ck_rev) = SUMIFS(bp_revenue, bp_aligned, TRUE))
-chk_cost     = (SUM(ck_cost) = SUMIFS(bp_attributed_cost, bp_aligned, TRUE))
-chk_headline = AND(SUMPRODUCT(--ck_neg) = neg_count,
-                   SUMPRODUCT(ck_neg * (ck_cost - ck_rev)) = neg_shortfall)
-
-Key-map check, row-aligned with Inputs_Cost (columns ck_in_map and ck_amt on Check):
-ck_in_map = AND(customer_key <> "",
-                OR(COUNTIFS(map_customer_key_type, customer_key_type, map_customer_key, customer_key) > 0,
-                   AND(customer_key_type = "source_record_id", COUNTIF(rev_account_id, customer_key) > 0)))
-ck_amt    = IF(ISERROR(SEARCH(",", cost_amount)) * ISERROR(SEARCH("$", cost_amount)),
-               IFERROR(VALUE(cost_amount), 0), 0)
-ck_mapped_total   = SUMPRODUCT(ck_in_map * ck_amt)                       (all currencies, all rows read)
-ck_mapped_placed  = SUM(bp_direct_cost)                                  (direct cost placed, on Calc_Period)
-ck_mapped_not_placed = SUMPRODUCT(ck_in_map * (cc_class <> "in_customer_period") * ck_amt)
-                       (mapped cost not placed: excluded or hygiene-excluded, listed by reason, or unallocated)
-chk_keymap_total = (ABS(ck_mapped_total - (ck_mapped_placed + ck_mapped_not_placed)) <= 0.005)
-
-Inputs-only no-billing-rows test (Inputs_Cost, KeyMap, Inputs_Revenue; no cc_* or bp_* column):
-ck_acct       = IF(customer_key_type = "source_record_id", customer_key,
-                   IFERROR(INDEX(map_source_record_id,
-                                 MATCH(1, (map_customer_key_type = customer_key_type)
-                                          * (map_customer_key = customer_key), 0)), ""))
-ck_no_billing = AND(ck_in_map, COUNTIF(rev_account_id, ck_acct) = 0)
-chk_keymap_dest = (SUMPRODUCT(ck_in_map * (cc_class = "unallocated") * (1 - ck_no_billing) * ck_amt) = 0)
-chk_keymap    = AND(chk_keymap_total, chk_keymap_dest)
-
-Stated totals, like with like (the customer's own figures; tolerance p_recon_tolerance):
-chk_revenue_stated  = (ABS(SUMIFS(bp_invoiced, bp_currency, book_currency, bp_billing_ok, TRUE)
-                           - recon_revenue_stated) <= p_recon_tolerance * recon_revenue_stated)
-chk_provider_stated = (ABS(SUMIFS(cc_amount, cc_hy_ok, TRUE, cc_cur, book_currency, cost_category, "inference")
-                           - recon_provider_bill) <= p_recon_tolerance * recon_provider_bill)
-chk_cloud_stated    = (ABS(SUMIFS(cc_amount, cc_hy_ok, TRUE, cc_cur, book_currency, cost_category, "<>inference")
-                           - recon_cloud_bill) <= p_recon_tolerance * recon_cloud_bill)
+ck_ix = INDEX(ac_ix,ROW()-ROW(INDEX(ac_ix,1))+1)
+ck_account = INDEX(ac_id,ROW()-ROW(INDEX(ac_id,1))+1)
+ck_rev = SUMPRODUCT((rv_acct_ix=@ck_ix)*(rev_line_type<>"one_time")*(rev_line_type<>"setup")*rv_keep*(COUNTIFS(bp_acct_ix,rv_acct_ix,bp_start,rev_period_start,bp_aligned,TRUE)>0)*rev_invoiced_amount)
+ck_cost = SUMPRODUCT((cc_acct_ix=@ck_ix)*(cc_class="in_customer_period")*(cc_attribution="direct")*cc_amount)+SUMIFS(al_placed_amount,al_acct_ix,@ck_ix)
+ck_neg = @ck_cost>@ck_rev
+ck_in_map = AND(@customer_key<>"",OR(SUMPRODUCT(EXACT(map_customer_key_type,@customer_key_type)*EXACT(map_customer_key,@customer_key))>0,AND(@customer_key_type="source_record_id",SUMPRODUCT(--EXACT(rev_account_id,@customer_key))>0)))    (single-cell array formula)
+ck_amt = IF(ISERROR(SEARCH(",",@cost_amount))*ISERROR(SEARCH("$",@cost_amount)),IFERROR(VALUE(@cost_amount),0),0)
+ck_acct = IF(@customer_key_type="source_record_id",@customer_key,IFERROR(INDEX(map_source_record_id,MATCH(1,EXACT(map_customer_key_type,@customer_key_type)*EXACT(map_customer_key,@customer_key),0)),""))    (single-cell array formula)
+ck_no_billing = AND(@ck_in_map,SUMPRODUCT(--EXACT(rev_account_id,@ck_acct))=0)    (single-cell array formula)
+ck_mapped_total = SUMPRODUCT(ck_in_map*ck_amt)
+ck_mapped_placed = SUM(bp_direct_cost)
+ck_mapped_not_placed = SUMPRODUCT(ck_in_map*(cc_class<>"in_customer_period")*ck_amt)
+chk_keymap_total = ABS(ck_mapped_total-(ck_mapped_placed+ck_mapped_not_placed))<=0.005
+chk_keymap_dest = SUMPRODUCT(ck_in_map*(cc_class="unallocated")*(1-ck_no_billing)*ck_amt)=0
+chk_keymap = AND(chk_keymap_total,chk_keymap_dest)
+chk_revenue = ABS(SUM(ck_rev)-SUMIFS(bp_revenue,bp_aligned,TRUE))<=0.005
+chk_cost = ABS(SUM(ck_cost)-SUMIFS(bp_attributed_cost,bp_aligned,TRUE))<=0.005
+chk_headline = AND(SUMPRODUCT(--ck_neg)=neg_count,SUMPRODUCT(ck_neg*(ck_cost-ck_rev))=neg_shortfall)
+chk_revenue_stated = IF(recon_revenue_stated="","not_stated",ABS(SUMIFS(bp_invoiced,bp_currency,book_currency,bp_billing_ok,TRUE)-recon_revenue_stated)<=p_recon_tolerance*recon_revenue_stated)
+chk_provider_stated = IF(recon_provider_bill="","not_stated",ABS(SUMIFS(cc_amount,cc_hy_ok,TRUE,cc_cur,book_currency,cost_category,"inference")-recon_provider_bill)<=p_recon_tolerance*recon_provider_bill)
+chk_cloud_stated = IF(recon_cloud_bill="","not_stated",ABS(SUMIFS(cc_amount,cc_hy_ok,TRUE,cc_cur,book_currency,cost_category,"<>inference")-recon_cloud_bill)<=p_recon_tolerance*recon_cloud_bill)
+chk_capacity = AND(ROWS(bp_id)=COUNTIF(rv_period_first,TRUE),ROWS(ac_idx)=COUNTIF(rv_acct_first,TRUE),ROWS(pl_idx)>=MAX(1,COUNTIF(rv_plan_first,TRUE)),ROWS(cur_idx)>COUNTIF(bp_cur_first,TRUE))
+chk_idkeys = COUNTIF(rv_key_bad,TRUE)=0
+chk_all = AND(book_recon_ok,chk_revenue,chk_cost,chk_keymap,chk_headline,chk_capacity,chk_idkeys,self_f01_ok,OR(chk_revenue_stated="not_stated",chk_revenue_stated),OR(chk_provider_stated="not_stated",chk_provider_stated),OR(chk_cloud_stated="not_stated",chk_cloud_stated))
 ```
 
   `recon_revenue_stated`, `recon_provider_bill` and `recon_cloud_bill` are `Inputs_Recon` cells, tested
@@ -807,16 +919,12 @@ chk_cloud_stated    = (ABS(SUMIFS(cc_amount, cc_hy_ok, TRUE, cc_cur, book_curren
 - **Formula:**
 
 ```
-ac_result_direct_only = ac_revenue - ac_direct_cost
-bp_alloc_cost_alt     = SUMIFS(al_amount_alt, al_bp_key, bp_key)
-ac_alloc_cost_alt     = SUMIFS(bp_alloc_cost_alt, bp_account, ac_id, bp_aligned, TRUE)
-ac_result_alt         = IF(alloc_alt_confirmed, ac_revenue - ac_direct_cost - ac_alloc_cost_alt, "")
-ac_uncertain          = OR(SIGN(ac_result) <> SIGN(ac_result_direct_only),
-                           AND(ac_result_alt <> "", SIGN(ac_result) <> SIGN(ac_result_alt)))
-sens_pct              = IF(OR(NOT(alloc_alt_confirmed), SUMIFS(ac_result, ac_periods, ">0") = 0),
-                           "not_provided",
-                           ABS(SUMIFS(ac_result_alt, ac_periods, ">0") - SUMIFS(ac_result, ac_periods, ">0"))
-                           / ABS(SUMIFS(ac_result, ac_periods, ">0")))
+ac_result_direct_only = @ac_revenue-@ac_direct_cost
+ac_alloc_cost_alt = SUMIFS(bp_alloc_cost_alt,bp_acct_ix,@ac_ix,bp_aligned,TRUE)
+ac_result_alt = IF(alloc_alt_any,@ac_revenue-@ac_direct_cost-@ac_alloc_cost_alt,"")
+ac_uncertain = OR(SIGN(@ac_result)<>SIGN(@ac_result_direct_only),AND(@ac_result_alt<>"",SIGN(@ac_result)<>SIGN(@ac_result_alt)))
+alloc_alt_any = COUNTIF(alloc_alt_confirmed,TRUE)>0
+sens_pct = IF(OR(NOT(alloc_alt_any),SUMIFS(ac_result,ac_periods,">0")=0),"not_provided",ABS(SUMIFS(ac_result_alt,ac_periods,">0")-SUMIFS(ac_result,ac_periods,">0"))/ABS(SUMIFS(ac_result,ac_periods,">0")))
 ```
 
   With no confirmed alternative, `sens_pct` is `not_provided` (never 0 and never 100 percent), the
@@ -836,26 +944,20 @@ sens_pct              = IF(OR(NOT(alloc_alt_confirmed), SUMIFS(ac_result, ac_per
 - **Formula:**
 
 ```
-ac_cost_pm     = IF(ac_months > 0, ac_attributed_cost / ac_months, 0)
-ac_rev_pm      = IF(ac_months > 0, ac_revenue / ac_months, 0)
-ac_cost_rank   = IF(ac_periods = 0, "", COUNTIFS(ac_cost_pm, ">" & ac_cost_pm, ac_periods, ">0") + 1)
-ac_revenue_rank = IF(ac_periods = 0, "", COUNTIFS(ac_rev_pm, ">" & ac_rev_pm, ac_periods, ">0") + 1)
-ac_decile      = IF(ac_periods = 0, "", MIN(10, ROUNDUP(10 * ac_cost_rank / book_scored, 0)))
-decile_cost_share(d)    = IF(SUMIFS(ac_attributed_cost, ac_periods, ">0") = 0, "not_provided",
-                             SUMIFS(ac_attributed_cost, ac_decile, d) / SUMIFS(ac_attributed_cost, ac_periods, ">0"))
-decile_revenue_share(d) = SUMIFS(ac_revenue, ac_decile, d) / SUMIFS(ac_revenue, ac_periods, ">0")
-cumulative_cost_share(d) = SUMIFS(ac_attributed_cost, ac_decile, "<=" & d) / SUMIFS(ac_attributed_cost, ac_periods, ">0")
-top_n_share             = SUMIFS(ac_attributed_cost, ac_cost_rank, "<=" & n) / SUMIFS(ac_attributed_cost, ac_periods, ">0")
-ac_cost_tail   = AND(ac_periods > 0, ac_cost_rank <= ROUNDUP(0.1 * book_scored, 0))
-ac_rev_middle  = AND(ac_periods > 0, ac_revenue_rank / book_scored >= 0.25, ac_revenue_rank / book_scored <= 0.75)
-ac_units       = SUMIFS(bp_units, bp_account, ac_id, bp_aligned, TRUE)
-ac_units_pm    = IF(AND(ac_months > 0, COUNTIFS(bp_account, ac_id, bp_aligned, TRUE, bp_units_present, TRUE) > 0),
-                    ac_units / ac_months, "")
-n_u            = COUNT(ac_units_pm)
-usage_p50      = IF(n_u >= p_min_accounts, SMALL(ac_units_pm, ROUNDUP(0.5 * n_u, 0)), "insufficient_data")
-usage_p90      = IF(n_u >= p_min_accounts_p90, SMALL(ac_units_pm, ROUNDUP(0.9 * n_u, 0)), "insufficient_data")
-usage_p99      = IF(n_u >= 100, SMALL(ac_units_pm, ROUNDUP(0.99 * n_u, 0)), "insufficient_data")
-usage_p99_multiple = IF(AND(ISNUMBER(usage_p99), ISNUMBER(usage_p50)), usage_p99 / usage_p50, "insufficient_data")
+ac_cost_pm = IF(@ac_months>0,@ac_attributed_cost/@ac_months,0)
+ac_rev_pm = IF(@ac_months>0,@ac_revenue/@ac_months,0)
+ac_cost_rank = IF(@ac_periods=0,"",SUMPRODUCT((ac_periods>0)*((ac_cost_pm-@ac_cost_pm)>0.000001))+1)
+ac_revenue_rank = IF(@ac_periods=0,"",SUMPRODUCT((ac_periods>0)*((ac_rev_pm-@ac_rev_pm)>0.000001))+1)
+ac_decile = IF(@ac_periods=0,"",MIN(10,ROUNDUP(10*@ac_cost_rank/book_scored,0)))
+ac_cost_tail = AND(@ac_periods>0,@ac_cost_rank<=ROUNDUP(0.1*book_scored,0))
+ac_rev_middle = AND(@ac_periods>0,@ac_revenue_rank/book_scored>=0.25,@ac_revenue_rank/book_scored<=0.75)
+ac_units = SUMIFS(bp_units,bp_acct_ix,@ac_ix,bp_aligned,TRUE)
+ac_units_pm = IF(AND(@ac_months>0,COUNTIFS(bp_acct_ix,@ac_ix,bp_aligned,TRUE,bp_units_present,TRUE)>0),@ac_units/@ac_months,"")
+n_u = COUNT(ac_units_pm)
+usage_p50 = IF(n_u>=p_min_accounts,SMALL(ac_units_pm,ROUNDUP(0.5*n_u,0)),"insufficient_data")
+usage_p90 = IF(n_u>=p_min_accounts_p90,SMALL(ac_units_pm,ROUNDUP(0.9*n_u,0)),"insufficient_data")
+usage_p99 = IF(n_u>=100,SMALL(ac_units_pm,ROUNDUP(0.99*n_u,0)),"insufficient_data")
+usage_p99_multiple = IF(AND(ISNUMBER(usage_p99),ISNUMBER(usage_p50)),usage_p99/usage_p50,"insufficient_data")
 ```
 
   The "revenue middle" is the middle half of accounts by revenue rank (25th to 75th percentile). The 99th
@@ -878,48 +980,55 @@ usage_p99_multiple = IF(AND(ISNUMBER(usage_p99), ISNUMBER(usage_p50)), usage_p99
 - **Formula (per account, over aligned periods carrying units, metered amount and cost):**
 
 ```
-ac_cpu       = IF(ac_units > 0, ac_attributed_cost / ac_units, "zero_usage_units")
-ac_be_periods = COUNTIFS(bp_account, ac_id, bp_be_use, TRUE)
-ac_be_units  = SUMIFS(bp_units, bp_account, ac_id, bp_be_use, TRUE)
-ac_be_usage_amount = SUMIFS(bp_usage_amount, bp_account, ac_id, bp_be_use, TRUE)
-ac_be_cost   = SUMIFS(bp_attributed_cost, bp_account, ac_id, bp_be_use, TRUE)
-ac_be_months = SUMIFS(bp_n, bp_account, ac_id, bp_be_use, TRUE)
-ac_fixed     = SUMIFS(bp_revenue, bp_account, ac_id, bp_be_use, TRUE) - ac_be_usage_amount
-ac_p  = IF(ac_be_units > 0, ac_be_usage_amount / ac_be_units, "")
-ac_c  = IF(ac_be_units > 0, ac_be_cost / ac_be_units, "")
-ac_fm = IF(ac_be_months > 0, ac_fixed / ac_be_months, "")
-ac_um = IF(ac_be_months > 0, ac_be_units / ac_be_months, "")
-ac_be_shape = IF(ac_be_periods < p_breakeven_min_periods, "insufficient_data",
-              IF(ac_be_units = 0, "zero_usage_units",
-              IF(ac_fixed < 0, "invalid_money_value",
-              IF(ac_c <= ac_p, "price_above_cost",
-              IF(ac_fm = 0, "negative_at_any_usage", "break_even")))))
-ac_be_usage = IF(ac_be_shape = "break_even", ac_fm / (ac_c - ac_p), "")
-ac_headroom = IF(ac_be_shape = "break_even", ac_be_usage / ac_um, "")
-ac_be_scored = OR(ac_be_shape = "break_even", ac_be_shape = "price_above_cost", ac_be_shape = "negative_at_any_usage")
+ac_cpu = IF(@ac_units>0,@ac_attributed_cost/@ac_units,"zero_usage_units")
+ac_be_periods = COUNTIFS(bp_acct_ix,@ac_ix,bp_be_use,TRUE)
+ac_be_units = SUMIFS(bp_units,bp_acct_ix,@ac_ix,bp_be_use,TRUE)
+ac_be_usage_amount = SUMIFS(bp_usage_amount,bp_acct_ix,@ac_ix,bp_be_use,TRUE)
+ac_be_cost = SUMIFS(bp_attributed_cost,bp_acct_ix,@ac_ix,bp_be_use,TRUE)
+ac_be_months = SUMIFS(bp_n,bp_acct_ix,@ac_ix,bp_be_use,TRUE)
+ac_fixed = SUMIFS(bp_revenue,bp_acct_ix,@ac_ix,bp_be_use,TRUE)-@ac_be_usage_amount
+ac_p = IF(@ac_be_units>0,@ac_be_usage_amount/@ac_be_units,"")
+ac_c = IF(@ac_be_units>0,@ac_be_cost/@ac_be_units,"")
+ac_fm = IF(@ac_be_months>0,@ac_fixed/@ac_be_months,"")
+ac_um = IF(@ac_be_months>0,@ac_be_units/@ac_be_months,"")
+ac_be_shape = IF(@ac_be_periods<p_breakeven_min_periods,"insufficient_data",IF(@ac_be_units=0,"zero_usage_units",IF(@ac_fixed<0,"invalid_money_value",IF(@ac_c<=@ac_p,"price_above_cost",IF(@ac_fm=0,"negative_at_any_usage","break_even")))))
+ac_be_usage = IF(@ac_be_shape="break_even",@ac_fm/(@ac_c-@ac_p),"")
+ac_headroom = IF(@ac_be_shape="break_even",@ac_be_usage/@ac_um,"")
+ac_near = IF(@ac_be_shape="break_even",AND(@ac_headroom>=1,@ac_headroom<p_near_headroom),FALSE)
+ac_be_scored = OR(@ac_be_shape="break_even",@ac_be_shape="price_above_cost",@ac_be_shape="negative_at_any_usage")
+pl_idx = ROW()-1
+pl_ix = IFERROR(MATCH(@pl_idx,rv_plan_seq,0),0)
+pl_name = IF(@pl_ix=0,"",INDEX(rev_plan,@pl_ix))
+pl_n = COUNTIFS(ac_plan_ix,@pl_ix,ac_be_scored,TRUE)
+pl_fixed_min = IF(@pl_n=0,"",MINIFS(ac_fm,ac_plan_ix,@pl_ix,ac_be_scored,TRUE))
+pl_fixed_max = IF(@pl_n=0,"",MAXIFS(ac_fm,ac_plan_ix,@pl_ix,ac_be_scored,TRUE))
+pl_fixed_same = AND(@pl_n>0,@pl_fixed_min=@pl_fixed_max)
+pl_cpu_min = IF(@pl_n=0,"",MINIFS(ac_c,ac_plan_ix,@pl_ix,ac_be_scored,TRUE))
+pl_cpu_max = IF(@pl_n=0,"",MAXIFS(ac_c,ac_plan_ix,@pl_ix,ac_be_scored,TRUE))
+pl_p = IF(@pl_n=0,"",SUMIFS(ac_be_usage_amount,ac_plan_ix,@pl_ix,ac_be_scored,TRUE)/SUMIFS(ac_be_units,ac_plan_ix,@pl_ix,ac_be_scored,TRUE))
+pl_c = IF(@pl_n=0,"",SUMIFS(ac_be_cost,ac_plan_ix,@pl_ix,ac_be_scored,TRUE)/SUMIFS(ac_be_units,ac_plan_ix,@pl_ix,ac_be_scored,TRUE))
+pl_fm = @pl_fixed_min
+pl_be_shape = IF(@pl_n=0,"insufficient_data",IF(NOT(@pl_fixed_same),"per_customer_range_only",IF(@pl_c<=@pl_p,"price_above_cost",IF(@pl_fm=0,"negative_at_any_usage","break_even"))))
+pl_be_usage = IF(@pl_be_shape="break_even",@pl_fm/(@pl_c-@pl_p),"")
+pl_past = COUNTIFS(ac_plan_ix,@pl_ix,ac_be_scored,TRUE,ac_headroom,"<1")
+md_provider_cost = SUMIFS(cc_amount,cc_hy_ok,TRUE,cc_cur,book_currency,cost_category,"inference")
+md_units = SUMIFS(bp_units,bp_billing_ok,TRUE,bp_currency,book_currency,bp_start,">="&cost_cov_start,bp_end,"<="&cost_cov_end)
+md_cpu = IF(md_units>0,md_provider_cost/md_units,"zero_usage_units")
+bp_md_use = AND(@bp_billing_ok,@bp_currency=book_currency,@bp_units_present,@bp_usage_present)
+ac_md_months = SUMIFS(bp_n,bp_acct_ix,@ac_ix,bp_md_use,TRUE)
+ac_md_fm = IF(@ac_md_months=0,"",(SUMIFS(bp_revenue,bp_acct_ix,@ac_ix,bp_md_use,TRUE)-SUMIFS(bp_usage_amount,bp_acct_ix,@ac_ix,bp_md_use,TRUE))/@ac_md_months)
+ac_md_plan_ix = IFERROR(INDEX(bp_plan_ix,MATCH(1,(bp_acct_ix=@ac_ix)*bp_md_use,0)),0)    (single-cell array formula)
+pl_md_n = COUNTIFS(ac_md_plan_ix,@pl_ix,ac_md_months,">0")
+pl_md_fixed_min = IF(@pl_md_n=0,"",MINIFS(ac_md_fm,ac_md_plan_ix,@pl_ix,ac_md_months,">0"))
+pl_md_fixed_max = IF(@pl_md_n=0,"",MAXIFS(ac_md_fm,ac_md_plan_ix,@pl_ix,ac_md_months,">0"))
+pl_md_p = IF(@pl_md_n=0,"",SUMIFS(bp_usage_amount,bp_plan_ix,@pl_ix,bp_md_use,TRUE)/SUMIFS(bp_units,bp_plan_ix,@pl_ix,bp_md_use,TRUE))
+pl_md_shape = IF(@pl_md_n=0,"insufficient_data",IF(@pl_md_fixed_min<>@pl_md_fixed_max,"per_customer_range_only",IF(md_cpu<=@pl_md_p,"price_above_cost",IF(@pl_md_fixed_min=0,"negative_at_any_usage","break_even"))))
+pl_md_usage = IF(@pl_md_shape="break_even",@pl_md_fixed_min/(md_cpu-@pl_md_p),"")
 ```
 
   Plan view (`Calc_Plan`). Accounts whose shape is `insufficient_data`, `zero_usage_units` or
   `invalid_money_value` are not in any plan figure:
 
-```
-pl_n          = COUNTIFS(ac_plan, pl_name, ac_be_scored, TRUE)
-pl_fixed_min  = IF(pl_n = 0, "", MINIFS(ac_fm, ac_plan, pl_name, ac_be_scored, TRUE))
-pl_fixed_max  = IF(pl_n = 0, "", MAXIFS(ac_fm, ac_plan, pl_name, ac_be_scored, TRUE))
-pl_fixed_same = AND(pl_n > 0, pl_fixed_min = pl_fixed_max)
-pl_cpu_min    = IF(pl_n = 0, "", MINIFS(ac_c, ac_plan, pl_name, ac_be_scored, TRUE))
-pl_cpu_max    = IF(pl_n = 0, "", MAXIFS(ac_c, ac_plan, pl_name, ac_be_scored, TRUE))
-pl_p = IF(pl_n = 0, "", SUMIFS(ac_be_usage_amount, ac_plan, pl_name, ac_be_scored, TRUE)
-                        / SUMIFS(ac_be_units, ac_plan, pl_name, ac_be_scored, TRUE))
-pl_c = IF(pl_n = 0, "", SUMIFS(ac_be_cost, ac_plan, pl_name, ac_be_scored, TRUE)
-                        / SUMIFS(ac_be_units, ac_plan, pl_name, ac_be_scored, TRUE))
-pl_fm = pl_fixed_min
-pl_be_shape = IF(pl_n = 0, "insufficient_data",
-              IF(NOT(pl_fixed_same), "per_customer_range_only",
-              IF(pl_c <= pl_p, "price_above_cost", IF(pl_fm = 0, "negative_at_any_usage", "break_even"))))
-pl_be_usage = IF(pl_be_shape = "break_even", pl_fm / (pl_c - pl_p), "")
-pl_past     = COUNTIFS(ac_plan, pl_name, ac_be_scored, TRUE, ac_headroom, "<1")
-```
 
   When `pl_be_shape` is `per_customer_range_only` the readout shows the per-customer break-even range
   and states that no pooled figure is produced. Percentiles of `ac_cpu` across the book use
@@ -928,27 +1037,6 @@ pl_past     = COUNTIFS(ac_plan, pl_name, ac_be_scored, TRUE, ac_headroom, "<1")
 - **Method D plan-level view (data request B3 item 4, only if the attribution method is D):** company
   level, no allocation across customers. Provider total divided by billed units:
 
-```
-md_provider_cost = SUMIFS(cc_amount, cc_hy_ok, TRUE, cc_cur, book_currency, cost_category, "inference")
-md_units         = SUMIFS(bp_units, bp_billing_ok, TRUE, bp_currency, book_currency,
-                          bp_start, ">=" & cost_cov_start, bp_end, "<=" & cost_cov_end)
-md_cpu           = IF(md_units > 0, md_provider_cost / md_units, "zero_usage_units")
-bp_md_use        = AND(bp_billing_ok, bp_currency = book_currency, bp_units_present, bp_usage_present)
-ac_md_months     = SUMIFS(bp_n, bp_account, ac_id, bp_md_use, TRUE)
-ac_md_fm         = IF(ac_md_months = 0, "", (SUMIFS(bp_revenue, bp_account, ac_id, bp_md_use, TRUE)
-                        - SUMIFS(bp_usage_amount, bp_account, ac_id, bp_md_use, TRUE)) / ac_md_months)
-ac_md_plan       = IFERROR(INDEX(bp_plan, MATCH(1, (bp_account = ac_id) * bp_md_use, 0)), "")
-pl_md_n          = COUNTIFS(ac_md_plan, pl_name, ac_md_months, ">0")
-pl_md_fixed_min  = IF(pl_md_n = 0, "", MINIFS(ac_md_fm, ac_md_plan, pl_name, ac_md_months, ">0"))
-pl_md_fixed_max  = IF(pl_md_n = 0, "", MAXIFS(ac_md_fm, ac_md_plan, pl_name, ac_md_months, ">0"))
-pl_md_p          = IF(pl_md_n = 0, "", SUMIFS(bp_usage_amount, bp_plan, pl_name, bp_md_use, TRUE)
-                        / SUMIFS(bp_units, bp_plan, pl_name, bp_md_use, TRUE))
-pl_md_shape      = IF(pl_md_n = 0, "insufficient_data",
-                   IF(pl_md_fixed_min <> pl_md_fixed_max, "per_customer_range_only",
-                   IF(md_cpu <= pl_md_p, "price_above_cost",
-                   IF(pl_md_fixed_min = 0, "negative_at_any_usage", "break_even"))))
-pl_md_usage      = IF(pl_md_shape = "break_even", pl_md_fixed_min / (md_cpu - pl_md_p), "")
-```
 
   The method D plan cells use billing rows only (`bp_md_use`), because without a key map no period can
   be aligned to cost. They apply the same fixed-fee rule as the per-customer view.
@@ -971,24 +1059,16 @@ pl_md_usage      = IF(pl_md_shape = "break_even", pl_md_fixed_min / (md_cpu - pl
 - **Formula:**
 
 ```
-ac_neg         = AND(decl_received, ac_periods > 0, ac_attributed_cost > ac_revenue)
-ac_neg_periods = SUMPRODUCT((bp_account = ac_id) * (bp_aligned = TRUE) * (bp_attributed_cost > bp_revenue))
-ac_persistent  = AND(ac_periods >= 3, ac_neg_periods = ac_periods)
-win_end        = MAXIFS(bp_end, bp_aligned, TRUE)
-recent_start   = EDATE(DATE(YEAR(win_end), MONTH(win_end), 1), -2)
-ac_recent_result = SUMPRODUCT((bp_account = ac_id) * (bp_aligned = TRUE) * (bp_end >= recent_start) * bp_result_num)
-ac_neg_recent  = AND(COUNTIFS(bp_account, ac_id, bp_aligned, TRUE, bp_end, ">=" & recent_start) > 0,
-                     ac_recent_result < 0)
-neg_count      = IF(NOT(decl_received), "refused", SUMPRODUCT(--ac_neg))
-neg_shortfall  = IF(NOT(decl_received), "refused", SUMPRODUCT(ac_neg * (ac_attributed_cost - ac_revenue)))
-neg_share_of_accounts = IF(NOT(decl_received), "refused",
-                           IF(book_scored >= p_min_accounts, neg_count / book_scored, "not_provided"))
-neg_share_of_revenue  = IF(NOT(decl_received), "refused",
-                           IF(AND(book_scored >= p_min_accounts, book_revenue > 0),
-                              SUMPRODUCT(ac_neg * ac_revenue) / book_revenue, "not_provided"))
-neg_share_of_cost     = IF(NOT(decl_received), "refused",
-                           IF(AND(book_scored >= p_min_accounts, book_attributed_cost > 0),
-                              SUMPRODUCT(ac_neg * ac_attributed_cost) / book_attributed_cost, "not_provided"))
+ac_neg = AND(decl_received,@ac_periods>0,@ac_attributed_cost>@ac_revenue)
+ac_neg_periods = SUMPRODUCT((bp_acct_ix=@ac_ix)*(bp_aligned=TRUE)*(bp_attributed_cost>bp_revenue))
+ac_persistent = AND(@ac_periods>=3,@ac_neg_periods=@ac_periods)
+ac_recent_result = SUMPRODUCT((bp_acct_ix=@ac_ix)*(bp_aligned=TRUE)*(bp_end>=recent_start)*bp_result_num)
+ac_neg_recent = AND(COUNTIFS(bp_acct_ix,@ac_ix,bp_aligned,TRUE,bp_end,">="&recent_start)>0,@ac_recent_result<0)
+neg_count = IF(NOT(decl_received),"refused",SUMPRODUCT(--ac_neg))
+neg_shortfall = IF(NOT(decl_received),"refused",SUMPRODUCT(ac_neg*(ac_attributed_cost-ac_revenue)))
+neg_share_of_accounts = IF(NOT(decl_received),"refused",IF(book_scored>=p_min_accounts,neg_count/book_scored,"not_provided"))
+neg_share_of_revenue = IF(NOT(decl_received),"refused",IF(AND(book_scored>=p_min_accounts,book_revenue>0),SUMPRODUCT(ac_neg*ac_revenue)/book_revenue,"not_provided"))
+neg_share_of_cost = IF(NOT(decl_received),"refused",IF(AND(book_scored>=p_min_accounts,book_attributed_cost>0),SUMPRODUCT(ac_neg*ac_attributed_cost)/book_attributed_cost,"not_provided"))
 ```
 
   The count, the list and the shortfall are stated for any number of scored accounts, with the scored
@@ -1011,20 +1091,18 @@ neg_share_of_cost     = IF(NOT(decl_received), "refused",
 - **Formula:**
 
 ```
-storage_share(t) = SUMIFS(cc_amount, cc_hy_ok, TRUE, cc_cur, book_currency, cost_category, "storage", cc_month, t, cc_one_month, TRUE)
-                   / SUMIFS(cc_amount, cc_hy_ok, TRUE, cc_cur, book_currency, cc_month, t, cc_one_month, TRUE)
-Calc_Storage, one row per calendar month t in the cost range (st_month, st_storage, st_total):
-st_storage  = SUMIFS(cc_amount, cc_hy_ok, TRUE, cc_cur, book_currency, cost_category, "storage", cc_month, st_month, cc_one_month, TRUE)
-st_total    = SUMIFS(cc_amount, cc_hy_ok, TRUE, cc_cur, book_currency, cc_month, st_month, cc_one_month, TRUE)
-st_complete = AND(st_month >= IF(DAY(cost_cov_start) = 1, DATE(YEAR(cost_cov_start), MONTH(cost_cov_start), 1),
-                                 EDATE(DATE(YEAR(cost_cov_start), MONTH(cost_cov_start), 1), 1)),
-                  st_month <= IF(cost_cov_end = EOMONTH(cost_cov_end, 0), DATE(YEAR(cost_cov_end), MONTH(cost_cov_end), 1),
-                                 EDATE(DATE(YEAR(cost_cov_end), MONTH(cost_cov_end), 1), -1)))
-st_idx      = IF(st_complete, COUNTIFS(st_month, "<=" & st_month, st_complete, TRUE), "")
-st_n        = MAX(st_idx)
-first3_share = SUMIFS(st_storage, st_idx, "<=3") / SUMIFS(st_total, st_idx, "<=3")
-last3_share  = SUMIFS(st_storage, st_idx, ">" & (st_n - 3)) / SUMIFS(st_total, st_idx, ">" & (st_n - 3))
-shift        = IF(st_n >= 6, last3_share - first3_share, "insufficient_data")
+st_idx_row = ROW()-1
+st_month = EDATE(DATE(YEAR(cost_cov_start),MONTH(cost_cov_start),1),@st_idx_row-1)
+st_storage = SUMIFS(cc_amount,cc_hy_ok,TRUE,cc_cur,book_currency,cost_category,"storage",cc_month,@st_month)
+st_total = SUMIFS(cc_amount,cc_hy_ok,TRUE,cc_cur,book_currency,cc_month,@st_month)
+st_share = IF(@st_total=0,"",@st_storage/@st_total)
+st_complete = AND(@st_month>=IF(DAY(cost_cov_start)=1,DATE(YEAR(cost_cov_start),MONTH(cost_cov_start),1),EDATE(DATE(YEAR(cost_cov_start),MONTH(cost_cov_start),1),1)),@st_month<=IF(cost_cov_end=EOMONTH(cost_cov_end,0),DATE(YEAR(cost_cov_end),MONTH(cost_cov_end),1),EDATE(DATE(YEAR(cost_cov_end),MONTH(cost_cov_end),1),-1)))
+st_complete_idx = IF(@st_complete,COUNTIFS(st_month,"<="&@st_month,st_complete,TRUE),"")
+st_n = MAX(st_complete_idx)
+first3_share = IFERROR(SUMIFS(st_storage,st_complete_idx,"<=3")/SUMIFS(st_total,st_complete_idx,"<=3"),"")
+last3_share = IFERROR(SUMIFS(st_storage,st_complete_idx,">"&(st_n-3))/SUMIFS(st_total,st_complete_idx,">"&(st_n-3)),"")
+storage_shift = IF(st_n>=6,last3_share-first3_share,"insufficient_data")
+uncategorized_share = IF(book_valid_cost=0,"",SUMIFS(cc_amount,cc_hy_ok,TRUE,cc_cur,book_currency,cost_category,"")/book_valid_cost)
 ```
 
   Incomplete months (`st_complete` FALSE) are dropped and counted. Uncategorized cost above 10 percent suppresses the figure.
@@ -1038,33 +1116,26 @@ shift        = IF(st_n >= 6, last3_share - first3_share, "insufficient_data")
 - **Formula:**
 
 ```
-concession_share = IF(AND(bp_list_present, bp_list > 0), (bp_list - bp_invoiced) / bp_list, "list not confirmed")
-Revenue-only analyses use billing-ok periods in the book currency and do not depend on the declaration.
-bp_rev_pm     = IF(AND(bp_billing_ok, bp_currency = book_currency), bp_revenue / bp_n, "")
-bp_rev_pm_sq  = IF(ISNUMBER(bp_rev_pm), bp_rev_pm ^ 2, 0)
-ac_cv_n       = COUNTIFS(bp_account, ac_id, bp_rev_pm, ">=0")
-ac_cv_mean    = AVERAGEIFS(bp_rev_pm, bp_account, ac_id)
-ac_cv         = IF(OR(ac_cv_n < 3, ac_cv_mean = 0), "insufficient_data",
-                   SQRT(MAX(0, (SUMIFS(bp_rev_pm_sq, bp_account, ac_id) - ac_cv_n * ac_cv_mean ^ 2)
-                                / (ac_cv_n - 1))) / ac_cv_mean)
-bp_prev_pm    = IF(COUNTIFS(bp_account, bp_account, bp_nxt, bp_start) = 1,
-                   SUMIFS(bp_rev_pm, bp_account, bp_account, bp_nxt, bp_start), "")
-bp_swing      = IF(AND(ISNUMBER(bp_rev_pm), ISNUMBER(bp_prev_pm)),
-                   IF(bp_prev_pm > 0, ABS(bp_rev_pm / bp_prev_pm - 1), "zero_prior"), "")
-ac_max_swing  = IF(COUNT(bp_swing) = 0, "insufficient_data", MAXIFS(bp_swing, bp_account, ac_id))
-pilot_share   = IF(SUMIFS(bp_revenue, bp_billing_ok, TRUE, bp_currency, book_currency) = 0, "not_provided",
-                   SUMIFS(bp_revenue, bp_billing_ok, TRUE, bp_currency, book_currency, bp_pilot, "pilot")
-                   / SUMIFS(bp_revenue, bp_billing_ok, TRUE, bp_currency, book_currency))
-conversion_rate = IF(COUNTIF(cust_pilot_ended, TRUE) = 0, "not_provided",
-                     COUNTIFS(cust_pilot_ended, TRUE, cust_pilot_converted, TRUE) / COUNTIF(cust_pilot_ended, TRUE))
-arr_restated  = 12 * SUMPRODUCT(bp_billing_ok * (bp_currency = book_currency) * (bp_pilot = "recurring")
-                       * (bp_start <= win_end_billing)
-                       * (bp_end >= DATE(YEAR(win_end_billing), MONTH(win_end_billing), 1))
-                       * bp_recurring_fee / bp_n)
-arr_reported  = 12 * SUMPRODUCT(bp_billing_ok * (bp_currency = book_currency)
-                       * (bp_start <= win_end_billing)
-                       * (bp_end >= DATE(YEAR(win_end_billing), MONTH(win_end_billing), 1))
-                       * bp_recurring_fee / bp_n)
+bp_concession = IF(AND(@bp_list_present,@bp_list>0),(@bp_list-@bp_invoiced)/@bp_list,"list not confirmed")
+bp_rev_pm = IF(AND(@bp_billing_ok,@bp_currency=book_currency),@bp_revenue/@bp_n,"")
+bp_rev_pm_sq = IF(ISNUMBER(@bp_rev_pm),@bp_rev_pm^2,0)
+bp_prev_pm = IF(COUNTIFS(bp_acct_ix,@bp_acct_ix,bp_nxt,@bp_start)=1,SUMIFS(bp_rev_pm,bp_acct_ix,@bp_acct_ix,bp_nxt,@bp_start),"")
+bp_swing = IF(AND(ISNUMBER(@bp_rev_pm),ISNUMBER(@bp_prev_pm)),IF(@bp_prev_pm>0,ABS(@bp_rev_pm/@bp_prev_pm-1),"zero_prior"),"")
+ac_cv_n = COUNTIFS(bp_acct_ix,@ac_ix,bp_rev_pm,">=0")
+ac_cv_mean = IFERROR(AVERAGEIFS(bp_rev_pm,bp_acct_ix,@ac_ix),0)
+ac_cv = IF(OR(@ac_cv_n<3,@ac_cv_mean=0),"insufficient_data",SQRT(MAX(0,(SUMIFS(bp_rev_pm_sq,bp_acct_ix,@ac_ix)-@ac_cv_n*@ac_cv_mean^2)/(@ac_cv_n-1)))/@ac_cv_mean)
+ac_max_swing = IF(COUNTIFS(bp_acct_ix,@ac_ix,bp_swing,">=0")=0,"insufficient_data",MAXIFS(bp_swing,bp_acct_ix,@ac_ix))
+win_end_billing = MAXIFS(bp_end,bp_billing_ok,TRUE)
+bp_pilot = IFERROR(INDEX(pilot_class,MATCH(1,EXACT(pilot_account_id,@bp_account)*(pilot_period_start=@bp_start),0)),"unclassified")    (single-cell array formula)
+pilot_classified = COUNTIF(bp_pilot,"pilot")+COUNTIF(bp_pilot,"recurring")
+pilot_share = IF(OR(pilot_classified=0,SUMIFS(bp_revenue,bp_billing_ok,TRUE,bp_currency,book_currency)=0),"not_provided",SUMIFS(bp_revenue,bp_billing_ok,TRUE,bp_currency,book_currency,bp_pilot,"pilot")/SUMIFS(bp_revenue,bp_billing_ok,TRUE,bp_currency,book_currency))
+conversion_rate = IF(COUNTIF(cust_pilot_ended,TRUE)=0,"not_provided",COUNTIFS(cust_pilot_ended,TRUE,cust_pilot_converted,TRUE)/COUNTIF(cust_pilot_ended,TRUE))
+arr_restated = IF(pilot_classified=0,"not_provided",12*SUMPRODUCT(bp_billing_ok*(bp_currency=book_currency)*(bp_pilot="recurring")*(bp_start<=win_end_billing)*(bp_end>=DATE(YEAR(win_end_billing),MONTH(win_end_billing),1))*bp_recurring_fee/(bp_n+(bp_n<1))))
+arr_reported = 12*SUMPRODUCT(bp_billing_ok*(bp_currency=book_currency)*(bp_start<=win_end_billing)*(bp_end>=DATE(YEAR(win_end_billing),MONTH(win_end_billing),1))*bp_recurring_fee/(bp_n+(bp_n<1)))
+bp_reprice_1 = IF(AND(@bp_billing_ok,@bp_currency=book_currency),@bp_n*IF(INDEX(st_commit,1)="",IF(INDEX(st_cap,1)="",(INDEX(st_platform_fee,1)+MAX(0,IF(@bp_units_present,@bp_units/@bp_n,0)-INDEX(st_allowance,1))*INDEX(st_overage_rate,1)),MIN((INDEX(st_platform_fee,1)+MAX(0,IF(@bp_units_present,@bp_units/@bp_n,0)-INDEX(st_allowance,1))*INDEX(st_overage_rate,1)),INDEX(st_cap,1))),MAX(IF(INDEX(st_cap,1)="",(INDEX(st_platform_fee,1)+MAX(0,IF(@bp_units_present,@bp_units/@bp_n,0)-INDEX(st_allowance,1))*INDEX(st_overage_rate,1)),MIN((INDEX(st_platform_fee,1)+MAX(0,IF(@bp_units_present,@bp_units/@bp_n,0)-INDEX(st_allowance,1))*INDEX(st_overage_rate,1)),INDEX(st_cap,1))),INDEX(st_commit,1))),0)
+ac_revenue_today = SUMIFS(bp_revenue,bp_acct_ix,@ac_ix,bp_billing_ok,TRUE,bp_currency,book_currency)
+ac_reprice_1 = SUMIFS(bp_reprice_1,bp_acct_ix,@ac_ix,bp_billing_ok,TRUE,bp_currency,book_currency)
+reprice_change_1 = @ac_reprice_1-@ac_revenue_today
 ```
 
   `win_end_billing = MAXIFS(bp_end, bp_billing_ok, TRUE)` is its own named cell (section 4.4), so these
@@ -1074,15 +1145,6 @@ arr_reported  = 12 * SUMPRODUCT(bp_billing_ok * (bp_currency = book_currency)
   `st_overage_rate`, `st_commit`, `st_cap`, all per month; blank commit and cap mean none). Per
   billing-ok period, in the book currency:
 
-```
-bp_monthly_units_s = IF(bp_units_present, bp_units / bp_n, 0)
-bp_raw_s           = st_platform_fee + MAX(0, bp_monthly_units_s - st_allowance) * st_overage_rate
-bp_capped_s        = IF(st_cap = "", bp_raw_s, MIN(bp_raw_s, st_cap))
-bp_reprice_s       = bp_n * IF(st_commit = "", bp_capped_s, MAX(bp_capped_s, st_commit))
-ac_reprice_s       = SUMIFS(bp_reprice_s, bp_account, ac_id, bp_billing_ok, TRUE, bp_currency, book_currency)
-ac_revenue_today   = SUMIFS(bp_revenue, bp_account, ac_id, bp_billing_ok, TRUE, bp_currency, book_currency)
-reprice_change_s   = ac_reprice_s - ac_revenue_today
-```
 
   The cap applies before the commit floor, so a commit above the cap wins; if the customer's structure
   orders them the other way the order is logged as a judgement call.
