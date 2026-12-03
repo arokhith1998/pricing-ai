@@ -566,3 +566,5 @@
 {"ts": "2026-12-01T23:34:51Z", "event": "status", "task": "PK-118", "agent": "data-engineer", "detail": "REWORK_REQUIRED -> IN_PROGRESS"}
 {"ts": "2026-12-01T23:35:28Z", "event": "add", "task": "PK-122", "agent": "data-engineer", "detail": "Workbook outputs the readout template still needs: Out_Credits, top_n_share, method appendix, PivotTable cross-check, cost-unit scale"}
 {"ts": "2026-12-03T17:52:13Z", "event": "status", "task": "PK-118", "agent": "data-engineer", "detail": "IN_PROGRESS -> REVIEW: PR #106"}
+{"ts": "2026-12-03T17:56:42Z", "event": "status", "task": "PK-118", "agent": "data-engineer", "detail": "REVIEW -> REWORK_REQUIRED: review rejected: re-review REQUEST_CHANGES: S1 cc_in_period containment breaks anniversary billing coverage; S2 21-char tie-break key not ascending by id; nits"}
+{"ts": "2026-12-03T17:56:43Z", "event": "status", "task": "PK-118", "agent": "data-engineer", "detail": "REWORK_REQUIRED -> IN_PROGRESS"}

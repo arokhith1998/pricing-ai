@@ -6,12 +6,14 @@
 
 Objective: Stand up the multi-agent engineering org and prove it on a real task
 Sprint: 2026-08-29 agent-org phase 1
-Active work: 0/4
-Updated: 2026-12-03T17:52:13Z
+Active work: 1/4
+Updated: 2026-12-03T17:56:43Z
 
-## REVIEW
+## IN_PROGRESS
 - **PK-118** Build the audit workbook from the PK-97 spec and verify it against the PK-99 planted answer key  (data-engineer, PR #106, deps PK-97)
   - owns: tools/build_audit_workbook.py, gtm/ai-margin-audit-workbook.xlsx, tests/test_audit_workbook_known_answer.py
+
+## REVIEW
 - **PK-17** Publish a platform census of target accounts  (market-sizing-analyst, PR #62)
   - owns: vault/Competitive/2026-11-07-platform-census-and-ai-native-sizing.md
 - **PK-18** Add the pricing-surface interview module  (customer-success, PR #62)
