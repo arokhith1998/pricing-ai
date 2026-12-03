@@ -174,6 +174,7 @@ if not stated).
 | `p_min_accounts` | 15 | count | accounts needed for any book percentage and any median |
 | `p_min_accounts_p90` | 20 | count | accounts needed for a 90th percentile |
 | `p_breakeven_min_periods` | 3 | count | aligned periods per account for break-even |
+| `p_near_headroom` | 1.25 | ratio | break-even usage over current usage below which a break-even account is near break-even. Judgement, set with the customer |
 | `p_band_thin_max` | 0.30 | ratio | result as a share of revenue at or below which a non-negative account is "thin". Judgement, set with the customer |
 | `p_recon_tolerance` | set at Day 1 | ratio | tolerance for the customer's stated totals (F-10). The internal cost reconciliation (F-08) is separate: half a cent per allocated pool-month, exactly zero when no pool is allocated |
 
@@ -275,6 +276,7 @@ suffix `_alt`, built only when `alloc_alt_confirmed` is TRUE.
 | `ac_be_units`, `ac_be_usage_amount`, `ac_be_cost`, `ac_be_months` | count, money, money, count | sums over those periods |
 | `ac_p`, `ac_c`, `ac_fixed`, `ac_fm`, `ac_um` | money | price per unit; cost per unit; fixed revenue; fixed per month; usage per month |
 | `ac_be_shape`, `ac_be_usage`, `ac_headroom` | enum, count, ratio | F-13 |
+| `ac_near` | bool | F-13: a break-even account whose headroom is at least 1 and below `p_near_headroom` |
 
 ### 4.9 Plan calculation (`Calc_Plan`, one row per plan)
 
@@ -292,7 +294,8 @@ checks and the tests read. Every formula body is in section 5.
 |---|---|---|
 | `rv_row`, `rv_valid`, `rv_cur` | `Calc_Revenue` | line number; line has account, dates, end not before start; upper-cased currency |
 | `rv_acct_ix`, `rv_acct_first`, `rv_acct_seq`, `rv_acct_sort` | `Calc_Revenue` | account surrogate; first row of the account; running count; tie-break order (mechanics 4) |
-| `rv_k1`, `rv_k2`, `rv_k3` | `Calc_Revenue` | codepoint sort keys, characters 1 to 7, 8 to 14, 15 to 21 |
+| `rv_k1`, `rv_k2`, `rv_k3` | `Calc_Revenue` | codepoint sort keys, characters 1 to 7, 8 to 14, 15 to 21; the generator adds `rv_k4`, `rv_k5`, ... when an id is longer (mechanics 4) |
+| `rv_key_bad`, `chk_idkeys` | `Calc_Revenue`, `Check` | first row of an account whose id is longer than the key windows, has a code point above 127, or shares its key with another id; the check is TRUE when there is none |
 | `rv_plan_ix`, `rv_plan_first`, `rv_plan_seq` | `Calc_Revenue` | plan surrogate and running count |
 | `rv_period_first`, `rv_period_seq` | `Calc_Revenue` | first line of an account, start, end; running count that places it on `Calc_Period` |
 | `rv_idkey`, `rv_rowkey`, `rv_line_grp`, `rv_row_grp`, `rv_conflict`, `rv_dup`, `rv_keep` | `Calc_Revenue` | line identity and duplicate or conflict test (mechanics, "Other changes") |
@@ -369,10 +372,18 @@ that restores the original construction and must fail that row.
    the locale. A key that differs only by case is a different key, and a key that differs only after character
    255 is a different key.
 4. **Tie-break order (collation).** Where cents or ranks tie, the order is by account code compared by ASCII
-   codepoint over its first 21 characters (`rv_k1`, `rv_k2`, `rv_k3`: seven characters each, 7 bits per
-   character, as one number), then by first appearance in `Inputs_Revenue`. It does not use spreadsheet text
-   `<`, whose collation differs between engines. `rv_acct_sort` is the resulting 1-based order. This matches
-   the answer key's "ties by id ascending" for ASCII codes.
+   codepoint, then by first appearance in `Inputs_Revenue` for two codes that are identical. The generator
+   sizes the key from the longest account id: it writes ceil(longest / 7) windows `rv_k1` ... `rv_kN`, seven
+   characters each, 7 bits per character, as one number per window (the empty template has 3, which covers 21
+   characters). A code shorter than its windows counts 0 for the missing characters, so a prefix sorts first,
+   as in Python's `str` ordering. `rv_acct_sort` is the resulting 1-based order. It does not use spreadsheet
+   text `<`, whose collation differs between engines. This matches the answer key's "ties by id ascending" for
+   ASCII codes of any length. The key is only exact for ASCII, and only if no two ids share a key, so two
+   checks guard it. The generator raises an error before writing the file when an id has a code point above
+   127 or when two distinct ids produce identical keys. In the workbook, `rv_key_bad` marks the first row of an
+   account whose id is longer than the windows (a longer id pasted into a smaller build), has a code point above
+   127, or shares its key, and `chk_idkeys` (part of `chk_all`) is FALSE when any row is marked. Re-run the
+   generator with the full export to size the windows.
 5. **Size.** Tested: 360 revenue rows, 766 cost rows, 31 accounts, 359 periods, two pools (718 allocation
    rows); a full recalculation takes about 7 seconds in Excel (measured). ESTIMATE, not measured: the per-row
    `SUMPRODUCT` and `EXACT` scans grow roughly with the square of the row count, so about 10,000 cost rows is
@@ -392,9 +403,14 @@ that restores the original construction and must fail that row.
   allocate to an account with no cost rows, and this keeps the formula free of a circular reference through
   `bp_has_cost`. Consequence: allocation alone never makes a period scored, so an account whose only cost is
   allocated (for example storage only) is excluded as `period_no_cost_rows`.
-- **Cost coverage (F-02).** `cost_cov_start` and `cost_cov_end` are taken over hygiene-ok cost rows that lie
-  inside some billing period (`cc_in_period`), so a stray row outside every billing period (the planted
-  2025-12-01 row) does not widen coverage or create an empty storage month.
+- **Cost coverage (F-02).** `cost_cov_start` and `cost_cov_end` are taken over hygiene-ok cost rows that
+  overlap some billing period (`cc_in_period`: the period starts on or before the row ends and ends on or
+  after the row starts). A stray row that overlaps no billing period (the planted 2025-12-01 row) does not
+  widen coverage or create an empty storage month. Overlap, not containment: a book billed on the 15th with a
+  cost export by calendar month has no cost row inside any period, and a containment test would leave no
+  coverage at all (every period `period_outside_cost_coverage`, storage trend `insufficient_data`). Such rows
+  straddle their periods and are excluded as `cost_straddles_periods`, and a period with no other cost row is
+  `period_no_cost_rows`.
 - **Cost of an account excluded for currency (F-06).** A cost row placed in a period whose pre-flag is
   `period_currency_mismatch` carries that reason instead of `cost_outside_billing_periods`, so the cost
   disclosure matches the answer key (4 rows, 650.00 outside; 12 rows, 3,600.00 currency mismatch).
@@ -482,7 +498,7 @@ bp_whole = AND(@bp_n>=1,IF(DAY(@bp_start)<@bp_eom_s,MIN(DAY(@bp_start),@bp_eom_n
 cc_cur = UPPER(@cost_currency)
 cc_month = IFERROR(DATE(YEAR(@cost_start),MONTH(@cost_start),1),0)
 cc_one_month = IFERROR(DATE(YEAR(@cost_end),MONTH(@cost_end),1)=@cc_month,FALSE)
-cc_in_period = COUNTIFS(bp_start,"<="&@cost_start,bp_end,">="&@cost_end)>0
+cc_in_period = COUNTIFS(bp_start,"<="&@cost_end,bp_end,">="&@cost_start)>0
 cc_parses = AND(@cost_amount<>"",ISERROR(SEARCH(",",@cost_amount)),ISERROR(SEARCH("$",@cost_amount)),ISNUMBER(VALUE(@cost_amount)))
 cc_amount = IF(@cc_parses,VALUE(@cost_amount),0)
 cc_idkey = @cost_vendor&"|"&@cost_category&"|"&@cost_line&"|"&@customer_key&"|"&@customer_key_type&"|"&@cost_start&"|"&@cost_end&"|"&@cc_cur
@@ -615,6 +631,7 @@ rv_k1 = SUMPRODUCT(IFERROR(UNICODE(MID(@rev_account_id,{1;2;3;4;5;6;7},1)),0)*12
 rv_k2 = SUMPRODUCT(IFERROR(UNICODE(MID(@rev_account_id,{8;9;10;11;12;13;14},1)),0)*128^{6;5;4;3;2;1;0})    (single-cell array formula)
 rv_k3 = SUMPRODUCT(IFERROR(UNICODE(MID(@rev_account_id,{15;16;17;18;19;20;21},1)),0)*128^{6;5;4;3;2;1;0})    (single-cell array formula)
 rv_acct_sort = IF(@rv_acct_first,SUMPRODUCT(rv_acct_first*((rv_k1<@rv_k1)+(rv_k1=@rv_k1)*((rv_k2<@rv_k2)+(rv_k2=@rv_k2)*((rv_k3<@rv_k3)+(rv_k3=@rv_k3)*(rv_acct_ix<@rv_acct_ix)))))+1,"")
+rv_key_bad = AND(@rv_acct_first,OR(LEN(@rev_account_id)>21,SUMPRODUCT(--(IFERROR(UNICODE(MID(@rev_account_id,{1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16;17;18;19;20;21},1)),0)>127))>0,SUMPRODUCT(rv_acct_first*(rv_k1=@rv_k1)*(rv_k2=@rv_k2)*(rv_k3=@rv_k3))>1))    (single-cell array formula)
 bp_alloc_cost = SUMIFS(al_placed_amount,al_bp_id,@bp_id)
 bp_alloc_cost_alt = SUMIFS(al_placed_amount_alt,al_bp_id,@bp_id)
 ```
@@ -855,8 +872,8 @@ label_declared_cost = "contribution margin, customer-supplied cost basis"
 - **Formula:** on `Check`, one row per account in `ck_account`:
 
 ```
-ck_ix = INDEX(ac_ix,ROW()-1)
-ck_account = INDEX(ac_id,ROW()-1)
+ck_ix = INDEX(ac_ix,ROW()-ROW(INDEX(ac_ix,1))+1)
+ck_account = INDEX(ac_id,ROW()-ROW(INDEX(ac_id,1))+1)
 ck_rev = SUMPRODUCT((rv_acct_ix=@ck_ix)*(rev_line_type<>"one_time")*(rev_line_type<>"setup")*rv_keep*(COUNTIFS(bp_acct_ix,rv_acct_ix,bp_start,rev_period_start,bp_aligned,TRUE)>0)*rev_invoiced_amount)
 ck_cost = SUMPRODUCT((cc_acct_ix=@ck_ix)*(cc_class="in_customer_period")*(cc_attribution="direct")*cc_amount)+SUMIFS(al_placed_amount,al_acct_ix,@ck_ix)
 ck_neg = @ck_cost>@ck_rev
@@ -877,7 +894,8 @@ chk_revenue_stated = IF(recon_revenue_stated="","not_stated",ABS(SUMIFS(bp_invoi
 chk_provider_stated = IF(recon_provider_bill="","not_stated",ABS(SUMIFS(cc_amount,cc_hy_ok,TRUE,cc_cur,book_currency,cost_category,"inference")-recon_provider_bill)<=p_recon_tolerance*recon_provider_bill)
 chk_cloud_stated = IF(recon_cloud_bill="","not_stated",ABS(SUMIFS(cc_amount,cc_hy_ok,TRUE,cc_cur,book_currency,cost_category,"<>inference")-recon_cloud_bill)<=p_recon_tolerance*recon_cloud_bill)
 chk_capacity = AND(ROWS(bp_id)=COUNTIF(rv_period_first,TRUE),ROWS(ac_idx)=COUNTIF(rv_acct_first,TRUE),ROWS(pl_idx)>=MAX(1,COUNTIF(rv_plan_first,TRUE)),ROWS(cur_idx)>COUNTIF(bp_cur_first,TRUE))
-chk_all = AND(book_recon_ok,chk_revenue,chk_cost,chk_keymap,chk_headline,chk_capacity,self_f01_ok,OR(chk_revenue_stated="not_stated",chk_revenue_stated),OR(chk_provider_stated="not_stated",chk_provider_stated),OR(chk_cloud_stated="not_stated",chk_cloud_stated))
+chk_idkeys = COUNTIF(rv_key_bad,TRUE)=0
+chk_all = AND(book_recon_ok,chk_revenue,chk_cost,chk_keymap,chk_headline,chk_capacity,chk_idkeys,self_f01_ok,OR(chk_revenue_stated="not_stated",chk_revenue_stated),OR(chk_provider_stated="not_stated",chk_provider_stated),OR(chk_cloud_stated="not_stated",chk_cloud_stated))
 ```
 
   `recon_revenue_stated`, `recon_provider_bill` and `recon_cloud_bill` are `Inputs_Recon` cells, tested
@@ -976,6 +994,7 @@ ac_um = IF(@ac_be_months>0,@ac_be_units/@ac_be_months,"")
 ac_be_shape = IF(@ac_be_periods<p_breakeven_min_periods,"insufficient_data",IF(@ac_be_units=0,"zero_usage_units",IF(@ac_fixed<0,"invalid_money_value",IF(@ac_c<=@ac_p,"price_above_cost",IF(@ac_fm=0,"negative_at_any_usage","break_even")))))
 ac_be_usage = IF(@ac_be_shape="break_even",@ac_fm/(@ac_c-@ac_p),"")
 ac_headroom = IF(@ac_be_shape="break_even",@ac_be_usage/@ac_um,"")
+ac_near = IF(@ac_be_shape="break_even",AND(@ac_headroom>=1,@ac_headroom<p_near_headroom),FALSE)
 ac_be_scored = OR(@ac_be_shape="break_even",@ac_be_shape="price_above_cost",@ac_be_shape="negative_at_any_usage")
 pl_idx = ROW()-1
 pl_ix = IFERROR(MATCH(@pl_idx,rv_plan_seq,0),0)

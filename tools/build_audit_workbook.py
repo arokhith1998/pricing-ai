@@ -56,6 +56,7 @@ class Fixes:
     c: bool = True
     d: bool = True
     k: bool = True
+    ov: bool = True      # cost coverage by overlap with a billing period (False: the earlier containment test)
 
 
 # --------------------------------------------------------------------------
@@ -216,6 +217,25 @@ def _codekey(start: int) -> str:
     return (f'SUMPRODUCT(IFERROR(UNICODE(MID(@rev_account_id,{{{pos}}},1)),0)*128^{{{wts}}})')
 
 
+def _sortexpr(nkey: int) -> str:
+    """Lexicographic less-than over the key windows, then first appearance (rv_acct_ix) as the last resort."""
+    inner = "(rv_acct_ix<@rv_acct_ix)"
+    for i in range(nkey, 0, -1):
+        inner = f"((rv_k{i}<@rv_k{i})+(rv_k{i}=@rv_k{i})*{inner})"
+    return inner
+
+
+def _keybad(nkey: int) -> str:
+    """TRUE on the first row of an account whose code the sort key cannot order exactly: longer than the
+    key windows, a character above codepoint 127, or a key identical to another account's."""
+    cap = 7 * nkey
+    pos = ";".join(str(i) for i in range(1, cap + 1))
+    same = "*".join(f"(rv_k{i}=@rv_k{i})" for i in range(1, nkey + 1))
+    return (f'AND(@rv_acct_first,OR(LEN(@rev_account_id)>{cap},'
+            f'SUMPRODUCT(--(IFERROR(UNICODE(MID(@rev_account_id,{{{pos}}},1)),0)>127))>0,'
+            f'SUMPRODUCT(rv_acct_first*{same})>1))')
+
+
 def _first(fx: Fixes, rng: str, val: str) -> str:
     return f"MATCH(TRUE,EXACT({rng},{val}),0)" if fx.k else f"MATCH({val},{rng},0)"
 
@@ -225,7 +245,7 @@ def _cnt(fx: Fixes, rng: str, val: str) -> str:
 
 
 def definition(fx: Fixes, nrev: int, ncost: int, nper: int, nacc: int, npool: int,
-               nplan: int, ncur: int, nmonth: int, nstruct: int):
+               nplan: int, ncur: int, nmonth: int, nstruct: int, nkey: int = 3):
     """Return the sheets: ordered list of (sheet name, row count or None, [Col | Cell])."""
     S = []
 
@@ -270,11 +290,9 @@ def definition(fx: Fixes, nrev: int, ncost: int, nper: int, nacc: int, npool: in
         Col("rv_acct_ix", f'IF(@rev_account_id="",0,IFERROR({_first(fx, "rev_account_id", "@rev_account_id")},0))', arr=True),
         Col("rv_acct_first", "AND(@rv_acct_ix>0,@rv_acct_ix=@rv_row)"),
         Col("rv_acct_seq", 'IF(@rv_acct_first,COUNTIF({run:rv_acct_first},TRUE),"")'),
-        Col("rv_k1", _codekey(1), arr=True),
-        Col("rv_k2", _codekey(8), arr=True),
-        Col("rv_k3", _codekey(15), arr=True),
-        Col("rv_acct_sort", 'IF(@rv_acct_first,SUMPRODUCT(rv_acct_first*((rv_k1<@rv_k1)+(rv_k1=@rv_k1)*((rv_k2<@rv_k2)'
-                            '+(rv_k2=@rv_k2)*((rv_k3<@rv_k3)+(rv_k3=@rv_k3)*(rv_acct_ix<@rv_acct_ix)))))+1,"")'),
+    ] + [Col(f"rv_k{i}", _codekey(7 * (i - 1) + 1), arr=True) for i in range(1, nkey + 1)] + [
+        Col("rv_acct_sort", f'IF(@rv_acct_first,SUMPRODUCT(rv_acct_first*{_sortexpr(nkey)})+1,"")'),
+        Col("rv_key_bad", _keybad(nkey), arr=True),
         Col("rv_plan_ix", f'IF(@rev_plan="",0,IFERROR({_first(fx, "rev_plan", "@rev_plan")},0))', arr=True),
         Col("rv_plan_first", "AND(@rv_plan_ix>0,@rv_plan_ix=@rv_row)"),
         Col("rv_plan_seq", 'IF(@rv_plan_first,COUNTIF({run:rv_plan_first},TRUE),"")'),
@@ -333,7 +351,8 @@ def definition(fx: Fixes, nrev: int, ncost: int, nper: int, nacc: int, npool: in
         Col("cc_cur", "UPPER(@cost_currency)"),
         Col("cc_month", "IFERROR(DATE(YEAR(@cost_start),MONTH(@cost_start),1),0)", fmt=DATE_FMT),
         Col("cc_one_month", "IFERROR(DATE(YEAR(@cost_end),MONTH(@cost_end),1)=@cc_month,FALSE)"),
-        Col("cc_in_period", 'COUNTIFS(bp_start,"<="&@cost_start,bp_end,">="&@cost_end)>0'),
+        Col("cc_in_period", 'COUNTIFS(bp_start,"<="&@cost_end,bp_end,">="&@cost_start)>0' if fx.ov
+            else 'COUNTIFS(bp_start,"<="&@cost_start,bp_end,">="&@cost_end)>0'),
         Col("cc_idkey", '@cost_vendor&"|"&@cost_category&"|"&@cost_line&"|"&@customer_key&"|"&@customer_key_type'
                         '&"|"&@cost_start&"|"&@cost_end&"|"&@cc_cur'),
         Col("cc_rowkey", '@cc_idkey&"|"&TEXT(@cc_amount,"0.0000000000")'),
@@ -602,6 +621,7 @@ def account_cols(fx: Fixes, nstruct: int):
                            'IF(@ac_fm=0,"negative_at_any_usage","break_even")))))'),
         Col("ac_be_usage", 'IF(@ac_be_shape="break_even",@ac_fm/(@ac_c-@ac_p),"")'),
         Col("ac_headroom", 'IF(@ac_be_shape="break_even",@ac_be_usage/@ac_um,"")'),
+        Col("ac_near", 'IF(@ac_be_shape="break_even",AND(@ac_headroom>=1,@ac_headroom<p_near_headroom),FALSE)'),
         Col("ac_be_scored", 'OR(@ac_be_shape="break_even",@ac_be_shape="price_above_cost",@ac_be_shape="negative_at_any_usage")'),
         Col("ac_neg", "AND(decl_received,@ac_periods>0,@ac_attributed_cost>@ac_revenue)"),
         Col("ac_neg_periods", "SUMPRODUCT((bp_acct_ix=@ac_ix)*(bp_aligned=TRUE)*(bp_attributed_cost>bp_revenue))"),
@@ -746,8 +766,8 @@ def check_cols(fx: Fixes, nacc: int, ncost: int):
     inm = (f'AND(@customer_key<>"",OR(SUMPRODUCT(EXACT(map_customer_key_type,@customer_key_type)*EXACT(map_customer_key,@customer_key))>0,'
            f'AND(@customer_key_type="source_record_id",{_cnt(fx, "rev_account_id", "@customer_key")}>0)))')
     cols = [
-        Col("ck_ix", "INDEX(ac_ix,ROW()-1)", n=nacc),
-        Col("ck_account", "INDEX(ac_id,ROW()-1)", n=nacc),
+        Col("ck_ix", "INDEX(ac_ix,ROW()-ROW(INDEX(ac_ix,1))+1)", n=nacc),
+        Col("ck_account", "INDEX(ac_id,ROW()-ROW(INDEX(ac_id,1))+1)", n=nacc),
         Col("ck_rev", 'SUMPRODUCT((rv_acct_ix=@ck_ix)*(rev_line_type<>"one_time")*(rev_line_type<>"setup")*rv_keep'
                       '*(COUNTIFS(bp_acct_ix,rv_acct_ix,bp_start,rev_period_start,bp_aligned,TRUE)>0)*rev_invoiced_amount)',
             n=nacc, fmt=MONEY_FMT),
@@ -785,7 +805,8 @@ def check_cells():
                               'cost_category,"<>inference")-recon_cloud_bill)<=p_recon_tolerance*recon_cloud_bill)'),
         C("chk_capacity", "AND(ROWS(bp_id)=COUNTIF(rv_period_first,TRUE),ROWS(ac_idx)=COUNTIF(rv_acct_first,TRUE),"
                           "ROWS(pl_idx)>=MAX(1,COUNTIF(rv_plan_first,TRUE)),ROWS(cur_idx)>COUNTIF(bp_cur_first,TRUE))"),
-        C("chk_all", 'AND(book_recon_ok,chk_revenue,chk_cost,chk_keymap,chk_headline,chk_capacity,self_f01_ok,'
+        C("chk_idkeys", "COUNTIF(rv_key_bad,TRUE)=0"),
+        C("chk_all", 'AND(book_recon_ok,chk_revenue,chk_cost,chk_keymap,chk_headline,chk_capacity,chk_idkeys,self_f01_ok,'
                      'OR(chk_revenue_stated="not_stated",chk_revenue_stated),'
                      'OR(chk_provider_stated="not_stated",chk_provider_stated),OR(chk_cloud_stated="not_stated",chk_cloud_stated))'),
     ]
@@ -811,9 +832,39 @@ HEAD_FILL = PatternFill("solid", fgColor="DDE6F0")
 INPUT_FILL = PatternFill("solid", fgColor="FFF7DB")
 
 
+def _key_codes(account_id: str, nkey: int) -> tuple:
+    """The sort key the workbook computes for an account code: one number per 7 character window."""
+    codes = [ord(ch) for ch in account_id] + [0] * (7 * nkey)
+    return tuple(sum(codes[7 * w + i] * 128 ** (6 - i) for i in range(7)) for w in range(nkey))
+
+
+def key_windows(account_ids) -> int:
+    """Number of 7 character key windows needed so the order is ascending by id for the longest id."""
+    longest = max((len(a) for a in account_ids), default=0)
+    return max(1, -(-longest // 7))
+
+
+def check_account_ids(account_ids) -> int:
+    """Build-time check of the tie-break key. Returns the window count; raises ValueError, naming the
+    first offender, for a code point above 127 or for two distinct ids that produce identical keys."""
+    ids = sorted({a for a in account_ids if a})
+    for a in ids:
+        bad = [ch for ch in a if ord(ch) > 127]
+        if bad:
+            raise ValueError(f"account id {a!r} has a code point above 127 ({bad[0]!r}); the tie-break key is ASCII only")
+    nkey = key_windows(ids)
+    seen: dict = {}
+    for a in ids:
+        k = _key_codes(a, nkey)
+        if k in seen:
+            raise ValueError(f"account ids {seen[k]!r} and {a!r} produce the same tie-break key")
+        seen[k] = a
+    return nkey
+
+
 def _sizes(data: AuditData | None) -> dict:
     if data is None:
-        return dict(nrev=24, ncost=24, nper=24, nacc=6, npool=2, nplan=2, ncur=4, nmonth=14, nstruct=1, nmap=5)
+        return dict(nrev=24, ncost=24, nper=24, nacc=6, npool=2, nplan=2, ncur=4, nmonth=14, nstruct=1, nmap=5, nkey=3)
     periods, accts, plans, curs = set(), set(), set(), set()
     for r in data.revenue:
         a, s, e = r.get("account_id"), r.get("period_start"), r.get("period_end")
@@ -833,7 +884,7 @@ def _sizes(data: AuditData | None) -> dict:
     return dict(nrev=max(1, len(data.revenue)), ncost=max(1, len(data.cost)), nper=max(1, len(periods)),
                 nacc=max(1, len(accts)), npool=max(2, len(data.alloc_rules)), nplan=max(1, len(plans)),
                 ncur=len(curs) + 2, nmonth=months, nstruct=max(1, len(data.structures)),
-                nmap=max(2, len(data.keymap)))
+                nmap=max(2, len(data.keymap)), nkey=key_windows(accts))
 
 
 def spec_form(formula: str) -> str:
@@ -859,11 +910,16 @@ def formula_index(fixes: Fixes = Fixes()) -> dict[str, tuple[str, bool]]:
 
 
 def build_workbook(path: str | Path, data: AuditData | None = None, fixes: Fixes = Fixes(),
-                   at: bool = False) -> Path:
+                   at: bool = False, nkey: int | None = None) -> Path:
+    """nkey overrides the number of 7 character tie-break windows (tests only; the default is sized from the data)."""
+    if data is not None:
+        check_account_ids(r.get("account_id") for r in data.revenue)
     sz = _sizes(data)
+    if nkey:
+        sz["nkey"] = nkey
     nstruct = sz["nstruct"]
     sheets = definition(fixes, sz["nrev"], sz["ncost"], sz["nper"], sz["nacc"], sz["npool"], sz["nplan"],
-                        sz["ncur"], sz["nmonth"], nstruct)
+                        sz["ncur"], sz["nmonth"], nstruct, sz["nkey"])
     reg = Registry(fixes, at)
     wb = Workbook()
     wb.remove(wb.active)
@@ -932,6 +988,7 @@ def build_workbook(path: str | Path, data: AuditData | None = None, fixes: Fixes
               ("p_min_accounts", 15, "accounts needed for any book percentage and any median"),
               ("p_min_accounts_p90", 20, "accounts needed for a 90th percentile"),
               ("p_breakeven_min_periods", 3, "aligned periods per account for break-even"),
+              ("p_near_headroom", 1.25, "break-even usage over current usage below which a break-even account is near break-even"),
               ("p_band_thin_max", 0.30, "result as a share of revenue at or below which a non-negative account is thin"),
               ("p_recon_tolerance", 0.01, "tolerance for the customer's stated totals (F-10); set at Day 1")]
     ws_par["A1"], ws_par["B1"], ws_par["C1"] = "parameter", "value", "meaning"
@@ -1109,7 +1166,7 @@ def _write_front(ws_readme, ws_dict, fixes: Fixes) -> None:
         "Measured: a full recalculation took about 7 seconds in Excel for that size.",
         "ESTIMATE, not measured: the per-row SUMPRODUCT and EXACT scans make the cost grow roughly with the square of the row count,",
         "so about 10,000 cost rows is expected to take minutes. Re-run the known-answer test before relying on a larger book.",
-        "Declaration: decl_received is FALSE until the customer's written declaration is entered; then the readout refuses.",
+        "Declaration: decl_received is FALSE until the customer's written declaration is entered. Until it is entered, the readout refuses.",
     ]
     for i, t in enumerate(lines, start=1):
         ws_readme.cell(i, 1, t)
@@ -1132,6 +1189,10 @@ def main(argv=None) -> int:
                     help="write same-row references as the Excel @ operator (_xlfn.SINGLE); Excel only")
     args = ap.parse_args(argv)
     decl = {}
+    if args.declared_role is not None:
+        args.declared_role = args.declared_role.strip()
+        if not args.declared_role:
+            ap.error("--declared-role is empty; give the role of the person who made the declaration, no name")
     if args.declared_on and args.declared_role:
         decl = {"received": True, "date": datetime.strptime(args.declared_on, "%Y-%m-%d").date(),
                 "role": args.declared_role}

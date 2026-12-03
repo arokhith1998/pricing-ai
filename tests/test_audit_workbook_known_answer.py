@@ -24,7 +24,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -47,8 +47,19 @@ $before=@(Get-Process EXCEL -ErrorAction SilentlyContinue | ForEach-Object { $_.
 $xl=$null
 try{
  $xl=New-Object -ComObject Excel.Application
- $new=@(Get-Process EXCEL -ErrorAction SilentlyContinue | ForEach-Object { $_.Id } | Where-Object { $before -notcontains $_ })
- if($new.Count -ge 1){ Set-Content -Path $PidFile -Value $new[0] }
+ # PID of the instance THIS script created: the owner of its main window (Hwnd), which is exact even when
+ # another Excel starts at the same moment. If Hwnd is not readable, fall back to the before/after process
+ # diff, which can pick another Excel that started in the same instant (the only race left).
+ Add-Type -Namespace PK -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);'
+ $owner=0
+ for($i=0;$i -lt 10 -and $owner -eq 0;$i++){
+  try{ $p=[uint32]0; [void][PK.Win]::GetWindowThreadProcessId([IntPtr]$xl.Hwnd,[ref]$p); $owner=[int]$p } catch { Start-Sleep -Milliseconds 300 }
+ }
+ if($owner -eq 0){
+  $new=@(Get-Process EXCEL -ErrorAction SilentlyContinue | ForEach-Object { $_.Id } | Where-Object { $before -notcontains $_ })
+  if($new.Count -ge 1){ $owner=$new[0] }
+ }
+ if($owner -ne 0){ Set-Content -Path $PidFile -Value $owner }
  $xl.Visible=$false; $xl.DisplayAlerts=$false
  $wb=$xl.Workbooks.Open($In)
  $ok=$false
@@ -155,11 +166,11 @@ def run_file(tag: str, src: Path) -> Book:
     return _cache[tag]
 
 
-def run(tag: str, data: B.AuditData, fixes: B.Fixes = B.Fixes(), at: bool = False) -> Book:
+def run(tag: str, data: B.AuditData, fixes: B.Fixes = B.Fixes(), at: bool = False, nkey: int | None = None) -> Book:
     if tag not in _cache:
         work = Path(tempfile.mkdtemp(prefix=f"pk118_{tag}_"))
         src = work / "in.xlsx"
-        B.build_workbook(src, data, fixes, at=at)
+        B.build_workbook(src, data, fixes, at=at, nkey=nkey)
         run_file(tag, src)
     return _cache[tag]
 
@@ -217,7 +228,10 @@ LONG = "L" * 260
 # expected attributed cost per planted account (planted rows only)
 PLANTED_COST = {"pk118_wa": 60.0, "pk118_w*": 400.0, "pk118_qa": 40.0, "pk118_q?": 400.0, "pk118~t": 200.0,
                 "PK118_Case": 280.0, "pk118_case": 28.0, "pk118_tie_a": 100.0, "pk118_tie_b": 100.0}
-WILDCARD_ACCOUNTS = ("pk118_wa", "pk118_w*", "pk118_qa", "pk118_q?", "pk118~t")
+# Only the twins carry the K-wild tag. The plain accounts also carry the 255 character rows (pk118_wa) and the
+# last-row key (D), so a mismatch there says nothing specific about wildcards.
+WILDCARD_ACCOUNTS = ("pk118_w*", "pk118_q?", "pk118~t")
+PLAIN_ACCOUNTS = ("pk118_wa", "pk118_qa")
 CASE_ACCOUNTS = ("PK118_Case", "pk118_case")
 
 
@@ -273,7 +287,8 @@ def planted_failures(bk: Book, pool: bool) -> list[str]:
         got = {i: (c, r) for i, c, r in zip(ids, cost, rev)}
         for a, exp in PLANTED_COST.items():
             c, r = got.get(a, (None, None))
-            tag = "K-wild" if a in WILDCARD_ACCOUNTS else "K-case" if a in CASE_ACCOUNTS else "C-tie"
+            tag = ("K-wild" if a in WILDCARD_ACCOUNTS else "K-case" if a in CASE_ACCOUNTS
+                   else "K-plain" if a in PLAIN_ACCOUNTS else "C-tie")
             if not close(c, exp):
                 bad.append(f"{tag} cost {a}: {c} != {exp}")
             if not close(r, 3000.0 if "tie" in a else 4000.0):
@@ -473,6 +488,9 @@ def test_known_answer_per_account_and_period(billing, fill):
     near = sorted(a for a in ids if g("ac_be_shape", a) == "break_even"
                   and isinstance(g("ac_headroom", a), (int, float)) and 1 <= g("ac_headroom", a) < 1.25)
     assert near == sorted(KEY["near_break_even_accounts"])
+    flagged = sorted(a for a, n in zip(ids, bk.col("ac_near")) if n is True)      # the workbook's own column
+    assert flagged == near
+    assert all(n in (True, False) for n in bk.col("ac_near"))
 
 
 @needs_engine
@@ -490,7 +508,7 @@ def test_known_answer_book_totals_exclusions_and_checks():
     assert close(rv["sub_heavy_1"], 36000) and close(rv["sub_heavy_2"], 60000)
     for name in ("book_recon_ok", "chk_revenue", "chk_cost", "chk_keymap", "chk_keymap_total", "chk_keymap_dest",
                  "chk_headline", "chk_revenue_stated", "chk_provider_stated", "chk_cloud_stated",
-                 "chk_capacity", "self_f01_ok", "chk_all"):
+                 "chk_capacity", "chk_idkeys", "self_f01_ok", "chk_all"):
         assert bk.cell(name) is True, name
     assert bk.cell("book_recon_gap") == pytest.approx(0, abs=1e-6)
     # pilot figures are not provided when nothing is classified
@@ -630,3 +648,181 @@ def test_planted_d_last_row_fails_without_explicit_single_row_reference():
     assert "D-last" in tags(planted_failures(bk, pool=False))
     bk2 = run("p2_nod", planted(pool=True), B.Fixes(d=False))
     assert "D-pool" in tags(planted_failures(bk2, pool=True))
+
+
+# --- (S1) anniversary billing: cost coverage is overlap, not containment -----------
+
+def _cost_span(key, s, e, amount, category="inference", line="claude-large", vendor="anthropic", ktype="source_record_id"):
+    return {"vendor": vendor, "category": category, "line": line, "customer_key": key, "customer_key_type": ktype,
+            "start": s, "end": e, "currency": "USD", "amount": amount}
+
+
+def anniversary_book() -> B.AuditData:
+    """A book where EVERY account is billed on the 15th (periods Jan 15 to Feb 14, ...) and the cost export is by
+    calendar month. anniv_a also has a cost row cut to each billing period; anniv_b has calendar rows only. A stray
+    December 2025 row overlaps no period. Nothing here comes from the shared synthetic export."""
+    d = B.AuditData(declaration=dict(DECLARATION))
+    for a in ("anniv_a", "anniv_b"):
+        for m in range(1, 9):
+            ny, nm = (2026, m + 1)
+            d.revenue.append({"account_id": a, "period_start": date(2026, m, 15), "period_end": date(ny, nm, 14),
+                              "currency": "USD", "list_amount": 1000.0, "invoiced_amount": 1000.0,
+                              "discount_amount": 0.0, "credit_amount": 0.0, "usage_units": 1000.0,
+                              "usage_amount": 0.0, "plan": "standard", "line_type": "recurring"})
+            d.cost.append(_cost_span(a, *_month(2026, m), "10.00"))
+        d.cost.append(_cost_span(a, *_month(2026, 9), "10.00"))
+    for m in range(1, 9):
+        d.cost.append(_cost_span("anniv_a", date(2026, m, 15), date(2026, m + 1, 14), "100.00"))
+    for m in range(1, 10):
+        d.cost.append(_cost_span("", *_month(2026, m), "5.00", category="storage", line="shared-store", vendor="aws", ktype=""))
+    d.cost.append(_cost_span("anniv_a", date(2025, 12, 1), date(2025, 12, 31), "7.00"))      # stray, overlaps no period
+    return d
+
+
+def _day(v):
+    return v.date() if hasattr(v, "date") else v
+
+
+def check_anniversary(bk: Book) -> list[str]:
+    bad = []
+    if _day(bk.cell("cost_cov_start")) != date(2026, 1, 1):
+        bad.append(f"cost_cov_start {bk.cell('cost_cov_start')}")           # the stray 2025-12 row stays out
+    if _day(bk.cell("cost_cov_end")) != date(2026, 9, 30):
+        bad.append(f"cost_cov_end {bk.cell('cost_cov_end')}")
+    pre = Counter(bk.col("bp_pre_flag")[:16])
+    if pre != Counter({"ok": 16}):
+        bad.append(f"bp_pre_flag {dict(pre)}")
+    flag = {(a, _day(s)): f for a, s, f in zip(bk.col("bp_account"), bk.col("bp_start"), bk.col("bp_flag"))
+            if a in ("anniv_a", "anniv_b")}
+    for m in range(1, 9):
+        if flag.get(("anniv_a", date(2026, m, 15))) != "ok":
+            bad.append(f"anniv_a period {m}: {flag.get(('anniv_a', date(2026, m, 15)))}")
+        if flag.get(("anniv_b", date(2026, m, 15))) != "period_no_cost_rows":
+            bad.append(f"anniv_b period {m}: {flag.get(('anniv_b', date(2026, m, 15)))}")
+    dis = disclosure(bk)
+    if dis["period"].get("period_outside_cost_coverage", (None,))[0] != 0:
+        bad.append(f"outside coverage {dis['period'].get('period_outside_cost_coverage')}")
+    if dis["period"].get("period_no_cost_rows") != (8, 8000.0):
+        bad.append(f"no_cost_rows {dis['period'].get('period_no_cost_rows')}")
+    if dis["period"].get("ok") != (8, 8000.0):
+        bad.append(f"ok {dis['period'].get('ok')}")
+    if dis["cost"].get("cost_straddles_periods") != (18, 180.0):
+        bad.append(f"straddles {dis['cost'].get('cost_straddles_periods')}")
+    if dis["cost"].get("cost_outside_billing_periods") != (1, 7.0):
+        bad.append(f"stray {dis['cost'].get('cost_outside_billing_periods')}")
+    ids = bk.col("ac_id")
+    g = lambda n, a: bk.col(n)[ids.index(a)]
+    if (g("ac_periods", "anniv_a"), g("ac_revenue", "anniv_a"), g("ac_attributed_cost", "anniv_a")) != (8, 8000.0, 800.0):
+        bad.append("anniv_a figures")
+    if g("ac_periods", "anniv_b") != 0:
+        bad.append("anniv_b scored")
+    # storage months: Jan to Sep 2026, no December 2025, totals from the data
+    sm = [(_day(m), t, st_, c) for m, t, st_, c in zip(bk.col("st_month"), bk.col("st_total"), bk.col("st_storage"),
+                                                       bk.col("st_complete")) if m not in (None, "")]
+    complete = [(m, t, st_) for m, t, st_, c in sm if c is True]
+    if [m for m, _, _ in complete] != [date(2026, k, 1) for k in range(1, 10)]:
+        bad.append(f"storage months {[m for m, _, _ in complete]}")
+    else:
+        exp_total = {k: 20 + 5 + (100 if k <= 8 else 0) for k in range(1, 10)}
+        if any(abs(t - exp_total[m.month]) > 0.005 or abs(st_ - 5) > 0.005 for m, t, st_ in complete):
+            bad.append(f"storage totals {[(m.month, t, st_) for m, t, st_ in complete]}")
+    if bk.cell("st_n") != 9:
+        bad.append(f"st_n {bk.cell('st_n')}")
+    if not close(bk.cell("first3_share"), 15 / 375, 1e-9) or not close(bk.cell("last3_share"), 15 / 275, 1e-9):
+        bad.append(f"first3/last3 {bk.cell('first3_share')} {bk.cell('last3_share')}")
+    if not close(bk.cell("storage_shift"), 15 / 275 - 15 / 375, 1e-9):
+        bad.append(f"storage_shift {bk.cell('storage_shift')}")
+    return bad
+
+
+@needs_engine
+def test_anniversary_billed_book_keeps_coverage_disclosure_and_storage_months():
+    assert check_anniversary(run("anniv", anniversary_book())) == []
+
+
+@needs_engine
+def test_anniversary_book_fails_with_the_earlier_containment_test():
+    bad = check_anniversary(run("anniv_cont", anniversary_book(), B.Fixes(ov=False)))
+    assert any(b.startswith(("cost_cov_end", "bp_pre_flag", "outside coverage", "st_n", "storage months")) for b in bad), bad
+
+
+# --- (S2) tie-break key: windows sized from the longest id --------------------------
+
+PREFIX = "pk118_tie_shared_prefix_"          # 24 characters, shared by the two ids below
+ID_LO, ID_HI = PREFIX + "a", PREFIX + "b"
+TIE_POOL = "pk118_tie_pool"
+
+
+def prefix_tie(pool=True) -> B.AuditData:
+    """Two ids that agree on their first 24 characters, listed in reverse order (b first), inside an exact
+    allocation tie: a one cent pool split by two equal drivers (0.5 of a cent each)."""
+    d = base(pool=True)
+    for a in (ID_HI, ID_LO):
+        d.revenue += _rev(a, [2])
+        d.cost.append(_cost(a, "source_record_id", "1.00", 2))
+        d.driver.append({"account_id": a, "month": date(2026, 2, 1), "amount": 1.0})
+    s, e = _month(2026, 2)
+    d.cost.append({"vendor": "aws", "category": "support", "line": "pk118-tie-pool", "customer_key": "",
+                   "customer_key_type": "", "start": s, "end": e, "currency": "USD", "amount": "0.01"})
+    d.alloc_rules.append({"pool_id": TIE_POOL, "pool_category": "support", "rule_id": "proportional_to_customer_driver",
+                          "confirmed": True, "confirmed_role": "finance lead", "confirmed_on": date(2026, 12, 1)})
+    return d
+
+
+def tie_cents(bk: Book) -> dict:
+    return {a: round(x * 100) for a, p_, x in zip(bk.col("al_account"), bk.col("al_pool"), bk.col("al_amount"))
+            if p_ == TIE_POOL and isinstance(x, (int, float)) and x}
+
+
+def test_key_windows_are_sized_from_the_longest_id():
+    assert [B.key_windows(["x" * n]) for n in (0, 1, 7, 8, 14, 15, 21, 22, 28, 29)] == [1, 1, 1, 2, 2, 3, 3, 4, 4, 5]
+    assert B.check_account_ids([ID_LO, ID_HI]) == 4
+    ka, kb = B._key_codes(ID_LO, 4), B._key_codes(ID_HI, 4)
+    assert ka < kb and ka[:3] == kb[:3]            # the difference is only in the fourth window
+    assert (B._key_codes("ab", 1) < B._key_codes("abc", 1)) == ("ab" < "abc")     # a prefix sorts first
+
+
+def test_build_time_check_rejects_non_ascii_and_identical_keys(tmp_path):
+    with pytest.raises(ValueError, match="above 127"):
+        B.check_account_ids(["acct_ok", "acct_café"])
+    with pytest.raises(ValueError, match="same tie-break key"):
+        B.check_account_ids(["ab", "ab\x00"])                 # a NUL pads like a missing character
+    d = B.AuditData(revenue=_rev("café", [1]))
+    with pytest.raises(ValueError, match="above 127"):
+        B.build_workbook(tmp_path / "x.xlsx", d)
+
+
+def test_workbook_carries_the_windows_and_the_check(tmp_path):
+    path = tmp_path / "w.xlsx"
+    B.build_workbook(path, B.AuditData(revenue=_rev(ID_LO, [2]) + _rev(ID_HI, [2])))
+    names = openpyxl.load_workbook(path).defined_names
+    assert {"rv_k1", "rv_k2", "rv_k3", "rv_k4", "rv_key_bad", "chk_idkeys"} <= set(names) and "rv_k5" not in names
+    short = tmp_path / "s.xlsx"
+    B.build_workbook(short, B.AuditData(revenue=_rev("acct", [1])))
+    assert "rv_k2" not in openpyxl.load_workbook(short).defined_names
+
+
+@needs_engine
+def test_leftover_cent_goes_to_the_ascending_id_when_ids_share_a_long_prefix():
+    bk = run("prefix_tie", prefix_tie())
+    assert tie_cents(bk) == {ID_LO: 1}, tie_cents(bk)       # b is listed first, a is ascending
+    assert bk.cell("chk_idkeys") is True and not any(v is True for v in bk.col("rv_key_bad"))
+
+
+@needs_engine
+def test_too_few_windows_misplace_the_cent_and_the_workbook_check_says_so():
+    bk = run("prefix_tie_3", prefix_tie(), nkey=3)          # 21 characters: the two keys are equal
+    assert tie_cents(bk) == {ID_HI: 1}, tie_cents(bk)       # falls back to first appearance
+    assert bk.cell("chk_idkeys") is False and bk.cell("chk_all") is False
+    assert [a for a, v in zip(bk.col("rev_account_id"), bk.col("rv_key_bad")) if v is True]
+
+
+def test_declared_role_is_stripped_and_an_empty_one_is_rejected(tmp_path):
+    args = ["--load-dir", str(EXPORT), "--declared-on", "2026-12-01"]
+    for bad in ("", "   "):
+        with pytest.raises(SystemExit):
+            B.main(args + ["--declared-role", bad, "-o", str(tmp_path / "e.xlsx")])
+    out = tmp_path / "s.xlsx"
+    B.main(args + ["--declared-role", "  finance lead  ", "-o", str(out)])
+    ws = openpyxl.load_workbook(out)["Declaration"]
+    assert ws["B2"].value is True and ws["B4"].value == "finance lead"
