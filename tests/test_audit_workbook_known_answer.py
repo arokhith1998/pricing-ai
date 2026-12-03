@@ -394,6 +394,20 @@ def test_template_is_generated_without_cached_values_and_names_match_spec():
         assert ra == rb, f"{name} differs from the generator output; rerun tools/build_audit_workbook.py"
 
 
+def test_spec_carries_every_formula_the_build_writes_and_every_name():
+    """The spec is the reference: each formula body the build writes is printed inline in the spec."""
+    spec = (ROOT / "gtm" / "ai-margin-audit-workbook-spec.md").read_text(encoding="utf-8")
+    squeeze = lambda t: re.sub(r"\s+", "", t)
+    flat = squeeze(spec)
+    missing = [n for n, (f, _) in B.formula_index().items() if squeeze(f"{n} = {f}") not in flat]
+    assert missing == [], f"spec formula body differs from the build for: {missing[:10]}"
+    path = Path(tempfile.mkdtemp(prefix="pk118_names_")) / "t.xlsx"
+    B.build_workbook(path)
+    ticks = set(re.findall(r"`([a-z_0-9]+)`", spec))
+    unnamed = [n for n in openpyxl.load_workbook(path).defined_names if n not in ticks]
+    assert unnamed == [], f"named ranges missing from the spec: {unnamed[:10]}"
+
+
 # --- known answer: shared export -------------------------------------------
 
 @needs_engine

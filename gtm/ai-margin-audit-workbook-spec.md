@@ -244,8 +244,8 @@ if not stated).
 
 ### 4.7 Allocation calculation (`Calc_Alloc`, one row per confirmed pool per `Calc_Period` row)
 
-`al_pool`, `al_bp_key`, `al_account`, `al_month`, `al_currency`, `al_rule`, `al_driver` (count, rule's
-driver for the account-period), `al_driver_used` (`al_driver` if the period is `bp_pre_ok` and the driver
+`al_pool`, `al_bp_id` (numeric join to `bp_id`, replaces the text key `al_bp_key`), `al_account`, `al_month`, `al_currency`, `al_rule`, `al_driver` (count, rule's
+driver for the account-period), `al_driver_used` (`al_driver` if the period is `bp_pre_ok`, carries a direct cost row (`bp_has_direct`) and the driver
 is above 0, else 0), `al_driver_sum`, `al_pool_total` (money), `al_raw_cents`, `al_floor_cents`,
 `al_rem`, `al_left_cents`, `al_rank`, `al_amount` (money), `al_n` (months in the period),
 `al_placed_amount` (`al_amount` when `al_n` is 1, else 0), `al_long_amount` (`al_amount` when `al_n` is
@@ -282,6 +282,38 @@ suffix `_alt`, built only when `alloc_alt_confirmed` is TRUE.
 `pl_fixed_same` (flag), `pl_cpu_min`, `pl_cpu_max` (per-customer cost per unit range), `pl_p`, `pl_c`,
 `pl_fm` (pooled over the plan, used only when `pl_fixed_same`), `pl_be_shape`, `pl_be_usage`,
 `pl_past` (accounts with headroom below 1).
+
+### 4.10 Names the build added (PK-118)
+
+Joins and helpers added so every join is numeric and exact (section 5, mechanics 3), plus the cells the
+checks and the tests read. Every formula body is in section 5.
+
+| Named range | Sheet | Meaning |
+|---|---|---|
+| `rv_row`, `rv_valid`, `rv_cur` | `Calc_Revenue` | line number; line has account, dates, end not before start; upper-cased currency |
+| `rv_acct_ix`, `rv_acct_first`, `rv_acct_seq`, `rv_acct_sort` | `Calc_Revenue` | account surrogate; first row of the account; running count; tie-break order (mechanics 4) |
+| `rv_k1`, `rv_k2`, `rv_k3` | `Calc_Revenue` | codepoint sort keys, characters 1 to 7, 8 to 14, 15 to 21 |
+| `rv_plan_ix`, `rv_plan_first`, `rv_plan_seq` | `Calc_Revenue` | plan surrogate and running count |
+| `rv_period_first`, `rv_period_seq` | `Calc_Revenue` | first line of an account, start, end; running count that places it on `Calc_Period` |
+| `rv_idkey`, `rv_rowkey`, `rv_line_grp`, `rv_row_grp`, `rv_conflict`, `rv_dup`, `rv_keep` | `Calc_Revenue` | line identity and duplicate or conflict test (mechanics, "Other changes") |
+| `cur_idx` | `Calc_Currency` | row number |
+| `bp_id`, `bp_src`, `bp_acct_ix`, `bp_same_conflict` | `Calc_Period` | period number; its first revenue line; account surrogate; conflicting lines in the period |
+| `bp_cur_first`, `bp_cur_seq`, `bp_has_direct`, `bp_concession` | `Calc_Period` | currency list helpers; a direct cost row is placed in the period; concession share (F-16) |
+| `bp_reprice_1` | `Calc_Period` | revenue under structure 1 (one column per `Inputs_Structure` row) |
+| `cc_in_period`, `cc_idgrp`, `cc_rowgrp`, `cc_map_row`, `cc_acct_ix`, `cc_pool_ix`, `cc_period_id` | `Calc_Cost` | joins and groups, all numeric |
+| `al_row`, `al_pool_ix`, `al_bp_id`, `al_acct_ix`, `al_acct_sort`, `al_rule_alt`, `al_driver_alt`, `al_driver_used_alt`, `al_driver_sum_alt`, `al_raw_cents_alt`, `al_floor_cents_alt`, `al_rem_alt`, `al_left_cents_alt`, `al_rank_alt`, `al_amount_alt`, `al_placed_amount_alt`, `al_long_amount_alt` | `Calc_Alloc` | position, numeric joins; alternative-run columns |
+| `ac_idx`, `ac_ix`, `ac_last_id`, `ac_plan_ix`, `ac_vendor_credits`, `ac_cv_n`, `ac_revenue_today` | `Calc_Account` | row, surrogate, latest aligned period, plan surrogate, excluded vendor credits, helpers |
+| `ac_md_months`, `ac_md_fm`, `ac_md_plan_ix`, `ac_reprice_1`, `reprice_change_1` | `Calc_Account` | method D and re-pricing columns |
+| `pl_idx`, `pl_ix`, `pl_md_n`, `pl_md_fixed_min`, `pl_md_fixed_max`, `pl_md_p`, `pl_md_shape`, `pl_md_usage` | `Calc_Plan` | plan surrogate and method D plan cells |
+| `st_idx_row`, `st_month`, `st_storage`, `st_total`, `st_share`, `st_complete_idx` | `Calc_Storage` | storage rows by month; `st_n`, `first3_share`, `last3_share`, `storage_shift`, `uncategorized_share` are cells |
+| `pilot_account_id`, `pilot_period_start`, `pilot_class`, `pilot_classified` | `Inputs_Pilot`, cell | pilot classification table and its count |
+| `ck_ix`, `ck_rev`, `ck_cost`, `ck_neg`, `ck_in_map`, `ck_amt`, `ck_mapped_total`, `ck_mapped_placed`, `ck_mapped_not_placed` | `Check` | second-method columns and cells (F-10) |
+| `chk_revenue_stated`, `chk_provider_stated`, `chk_cloud_stated`, `chk_capacity` | `Check` | stated-total and capacity checks |
+| `label_declared_cost`, `book_billing_rows`, `book_periods`, `book_cost_rows`, `book_cost_valid_rows`, `alloc_alt_any` | `Calc_Book` | label text, counts, alternative-rule flag |
+| `n_u`, `usage_p50`, `usage_p90`, `usage_p99`, `usage_p99_multiple` | `Calc_Book` | F-12 |
+| `neg_count`, `neg_shortfall`, `neg_share_of_accounts`, `neg_share_of_revenue`, `neg_share_of_cost` | `Calc_Book` | F-14 |
+| `st_n`, `conversion_rate` | `Calc_Book` | F-15, F-16 |
+
 
 ## 5. Formulas
 
@@ -467,8 +499,7 @@ ac_vendor_credits = SUMIFS(cc_amount,cc_hy_flag,"cost_negative_amount",cc_acct_i
 ```
 
   Negative cost lines (vendor credits) are excluded as `cost_negative_amount` until the customer confirms
-  credits are in scope. They are disclosed by account in `Out_Credits`:
-  `SUMIFS(cc_amount, cc_hy_flag, "cost_negative_amount", cc_account, ac_id)` (M5). Excluded credits
+  credits are in scope. They are disclosed by account in `ac_vendor_credits` (M5; the `Out_Credits` table is a follow-up). Excluded credits
   would raise an account's result if included.
 - **Judgement call:** credits out of scope; alternative considered: netting credits against cost,
   rejected for v1.
@@ -589,7 +620,7 @@ bp_alloc_cost_alt = SUMIFS(al_placed_amount_alt,al_bp_id,@bp_id)
 ```
 
   `al_currency` is the period's billing currency. The method C driver is `bp_cdrv =
-  SUMIFS(drv_amount, drv_account_id, bp_account, drv_month, bp_month)`. A blank driver gets no share and
+  SUMPRODUCT(EXACT(drv_account_id, @bp_account) * (drv_month = @bp_month) * drv_amount)`. A blank driver gets no share and
   is counted. `proportional_to_invoiced_amount` gives every account the same result on a pool by
   construction, is never a default, and is used only when the customer confirms it by id; the readout
   says so. Every allocated row is labelled "allocated". The alternative run repeats the block with
