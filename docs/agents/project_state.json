@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-12-01T23:35:27Z",
+  "updated": "2026-12-03T17:52:13Z",
   "config": {
     "max_concurrent": 4
   },
@@ -5002,7 +5002,7 @@
       "id": "PK-118",
       "title": "Build the audit workbook from the PK-97 spec and verify it against the PK-99 planted answer key",
       "agent": "data-engineer",
-      "status": "IN_PROGRESS",
+      "status": "REVIEW",
       "dependencies": [
         "PK-97"
       ],
@@ -5034,7 +5034,7 @@
       },
       "blocked_by": null,
       "created": "2026-12-01T19:58:46Z",
-      "updated": "2026-12-01T23:34:51Z",
+      "updated": "2026-12-03T17:52:13Z",
       "notes": [
         {
           "ts": "2026-12-01T22:14:44Z",
@@ -5047,6 +5047,10 @@
         {
           "ts": "2026-12-01T23:34:50Z",
           "note": "review rejected: REQUEST_CHANGES: blocker load_synthetic_export fakes ADR-007 declaration; should-fix mutant asserts, EUR exclusion reason, storage shift, spec bodies, INDEX row anchoring, bp_pilot input table, Excel COM cleanup, dead C build, answer-key gaps, collation, capacity note"
+        },
+        {
+          "ts": "2026-12-03T17:52:13Z",
+          "note": "PR #106"
         }
       ]
     },

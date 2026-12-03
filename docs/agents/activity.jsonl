@@ -565,3 +565,4 @@
 {"ts": "2026-12-01T23:34:50Z", "event": "status", "task": "PK-118", "agent": "data-engineer", "detail": "REVIEW -> REWORK_REQUIRED: review rejected: REQUEST_CHANGES: blocker load_synthetic_export fakes ADR-007 declaration; should-fix mutant asserts, EUR exclusion reason, storage shift, spec bodies, INDEX row anchoring, bp_pilot input table, Excel COM cleanup, dead C build, answer-key gaps, collation, capacity note"}
 {"ts": "2026-12-01T23:34:51Z", "event": "status", "task": "PK-118", "agent": "data-engineer", "detail": "REWORK_REQUIRED -> IN_PROGRESS"}
 {"ts": "2026-12-01T23:35:28Z", "event": "add", "task": "PK-122", "agent": "data-engineer", "detail": "Workbook outputs the readout template still needs: Out_Credits, top_n_share, method appendix, PivotTable cross-check, cost-unit scale"}
+{"ts": "2026-12-03T17:52:13Z", "event": "status", "task": "PK-118", "agent": "data-engineer", "detail": "IN_PROGRESS -> REVIEW: PR #106"}
