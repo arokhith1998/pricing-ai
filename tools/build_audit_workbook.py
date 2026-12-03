@@ -164,7 +164,7 @@ MONEY_FMT = "#,##0.00"
 
 _AT = re.compile(r"@@?([A-Za-z_][A-Za-z_0-9]*)")
 _RUN = re.compile(r"\{run:([A-Za-z_0-9]+)\}")
-_XLFN = re.compile(r"(?<![A-Za-z_.])(MINIFS|MAXIFS)\(")
+_XLFN = re.compile(r"(?<![A-Za-z_.])(MINIFS|MAXIFS|UNICODE)\(")
 
 
 class Registry:
@@ -834,6 +834,28 @@ def _sizes(data: AuditData | None) -> dict:
                 nacc=max(1, len(accts)), npool=max(2, len(data.alloc_rules)), nplan=max(1, len(plans)),
                 ncur=len(curs) + 2, nmonth=months, nstruct=max(1, len(data.structures)),
                 nmap=max(2, len(data.keymap)))
+
+
+def spec_form(formula: str) -> str:
+    """A formula as the spec prints it: same text, `@@` shown as `@`, running ranges as RUN(name)."""
+    return _RUN.sub(lambda m: f"RUN({m.group(1)})", formula.replace("@@", "@"))
+
+
+def formula_index(fixes: Fixes = Fixes()) -> dict[str, tuple[str, bool]]:
+    """name -> (formula as the spec prints it, is a single-cell array formula) for every column and
+    cell the build writes with a formula. The spec's inline formula bodies are generated from this and a
+    test checks that each one is present, so the spec cannot drift from the build."""
+    out: dict[str, tuple[str, bool]] = {}
+    for _name, _rows, cols in definition(fixes, 4, 4, 4, 4, 2, 2, 3, 14, 1):
+        for c in cols:
+            if c.formula is not None:
+                out[c.name] = (spec_form(c.formula), c.arr)
+    for c in check_cols(fixes, 2, 2):
+        if c.formula is not None:
+            out[c.name] = (spec_form(c.formula), c.arr)
+    for c in book_cells(1) + check_cells():
+        out[c.name] = (spec_form(c.formula), c.arr)
+    return out
 
 
 def build_workbook(path: str | Path, data: AuditData | None = None, fixes: Fixes = Fixes(),
