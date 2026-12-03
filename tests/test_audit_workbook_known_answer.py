@@ -610,6 +610,8 @@ def test_planted_mechanics_hold_with_all_fixes():
 @pytest.mark.parametrize("tag", ["K-wild", "K-case", "K-long"])
 def test_planted_k_rows_each_fail_without_exact_matching(tag):
     """(K) wildcards * ? ~ (K-wild), case (K-case), the 255 character criterion limit (K-long)."""
+    if tag == "K-long" and ENGINE != "excel":
+        pytest.skip("the 255 character criterion limit is an Excel behavior; LibreOffice has no such limit")
     bk = run("p1_nok", planted(), B.Fixes(k=False))
     assert tag in tags(planted_failures(bk, pool=False)), f"the unfixed text-criteria construction must fail {tag}"
 
