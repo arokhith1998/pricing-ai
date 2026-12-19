@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-12-19T17:46:23Z",
+  "updated": "2026-12-19T18:29:35Z",
   "config": {
     "max_concurrent": 4
   },
@@ -5248,7 +5248,7 @@
       "id": "PK-122",
       "title": "Workbook outputs the readout template still needs: Out_Credits, top_n_share, method appendix, PivotTable cross-check, cost-unit scale",
       "agent": "data-engineer",
-      "status": "IN_PROGRESS",
+      "status": "REVIEW",
       "dependencies": [
         "PK-118"
       ],
@@ -5273,15 +5273,19 @@
         ],
         "ci_run": null
       },
-      "pr": null,
+      "pr": 107,
       "review": null,
       "blocked_by": null,
       "created": "2026-12-01T23:35:27Z",
-      "updated": "2026-12-19T17:46:23Z",
+      "updated": "2026-12-19T18:29:35Z",
       "notes": [
         {
           "ts": "2026-12-19T17:46:22Z",
           "note": "claimed 6 path(s)"
+        },
+        {
+          "ts": "2026-12-19T18:29:35Z",
+          "note": "PR #107"
         }
       ]
     }
