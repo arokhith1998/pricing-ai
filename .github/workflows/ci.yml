@@ -28,6 +28,27 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
 
+  # PK-118: the audit workbook is recalculated by a REAL engine and compared to the planted
+  # answer key. The python job above has no spreadsheet engine, so that test skips there; this
+  # job installs LibreOffice and forces the engine, so a missing soffice fails instead of skipping.
+  workbook:
+    name: Audit workbook, LibreOffice recalculation
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-calc
+      - run: soffice --version
+      - run: python -m pytest tests/test_audit_workbook_known_answer.py -v -rs
+        env:
+          PK118_ENGINE: libreoffice
+
   web:
     name: Web lint, types, tests, build
     runs-on: ubuntu-latest
