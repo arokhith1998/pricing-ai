@@ -393,7 +393,8 @@ that restores the original construction and must fail that row.
    127, or shares its key, and `chk_idkeys` (part of `chk_all`) is FALSE when any row is marked. Re-run the
    generator with the full export to size the windows.
 5. **Size.** Tested: 360 revenue rows, 766 cost rows, 31 accounts, 359 periods, two pools (718 allocation
-   rows); a full recalculation takes about 7 seconds in Excel (measured). ESTIMATE, not measured: the per-row
+   rows); a full recalculation took about 7 seconds in Excel (measured on the PK-118 build; PK-122 added the raw-row
+   pivot and readout columns and did not re-measure, because Excel was not usable at the end of that task). ESTIMATE, not measured: the per-row
    `SUMPRODUCT` and `EXACT` scans grow roughly with the square of the row count, so about 10,000 cost rows is
    expected to take minutes. Re-run the known-answer test before relying on a larger book.
 

@@ -1360,7 +1360,7 @@ def _write_front(ws_readme, ws_dict, fixes: Fixes) -> None:
         "Cost unit: Params!p_cost_unit_scale is 1 for a cost file in dollars and 0.01 for a file in cents; set it from the customer's dictionary.",
         "Account ids must be ASCII (code points up to 127); the build stops on anything else.",
         "Tested size: 360 revenue rows, 766 cost rows, 31 accounts, 359 periods, 2 allocation pools (718 allocation rows).",
-        "Measured: a full recalculation took about 7 seconds in Excel for that size.",
+        "Measured on the PK-118 build: a full recalculation took about 7 seconds in Excel for that size. PK-122 added columns (the raw-row pivot, readout outputs) and did not re-measure.",
         "ESTIMATE, not measured: the per-row SUMPRODUCT and EXACT scans make the cost grow roughly with the square of the row count,",
         "so about 10,000 cost rows is expected to take minutes. Re-run the known-answer test before relying on a larger book.",
         "Declaration: decl_received is FALSE until the customer's written declaration is entered. Until it is entered, the readout refuses.",
