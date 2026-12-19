@@ -972,10 +972,11 @@ def check_cells():
                        'ABS(SUM(pv_direct)-SUMIFS(ac_direct_cost,ac_periods,">0"))<=0.005)'),
         C("chk_scale", "AND(ISNUMBER(p_cost_unit_scale),p_cost_unit_scale>0)"),
         C("chk_credits", "ABS(SUM(oc_amount)+credits_unattributed-credits_total)<=0.005"),
-        C("chk_all", 'AND(book_recon_ok,chk_revenue,chk_cost,chk_keymap,chk_headline,chk_capacity,chk_idkeys,self_f01_ok,'
+        # IFERROR: a check that cannot be computed (an error value) counts as failed, never as an error in the send path.
+        C("chk_all", 'IFERROR(AND(book_recon_ok,chk_revenue,chk_cost,chk_keymap,chk_headline,chk_capacity,chk_idkeys,self_f01_ok,'
                      'chk_pivot,chk_scale,chk_credits,'
                      'OR(chk_revenue_stated="not_stated",chk_revenue_stated),'
-                     'OR(chk_provider_stated="not_stated",chk_provider_stated),OR(chk_cloud_stated="not_stated",chk_cloud_stated))'),
+                     'OR(chk_provider_stated="not_stated",chk_provider_stated),OR(chk_cloud_stated="not_stated",chk_cloud_stated)),FALSE)'),
     ]
 
 

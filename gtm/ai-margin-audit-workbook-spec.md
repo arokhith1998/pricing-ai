@@ -816,7 +816,8 @@ readout_state = IF(NOT(decl_received),"cost_basis_not_declared",IF(NOT(chk_all),
   The stated-totals tolerance `p_recon_tolerance` (F-10) is a different test, on the customer's own
   numbers. **Send path:** `readout_state` reads `checks_failed` whenever `chk_all` (F-10) is FALSE, after the
   declaration test and before the upper-bound test. `chk_all` does not depend on `readout_state`, so there is no
-  circular reference. A book in `checks_failed` is not sent.
+  circular reference. A book in `checks_failed` is not sent. `chk_all` is wrapped in `IFERROR(..., FALSE)`, so a check that cannot be
+  computed (an error value) reads as failed and the state is still `checks_failed`, not an error.
 - **Judgement call:** the 20 percent cap is a policy starting point (F12). Alternative considered:
   withholding per-account figures above the cap, left to the founder by F12.
 - **Candidate software function:** `cost_attribution_summary` (proposed here, planned, PK-102; design doc
@@ -920,7 +921,7 @@ pv_ok = AND(ABS(@pv_rev-@ac_revenue)<=0.005,ABS(@pv_direct-@ac_direct_cost)<=0.0
 chk_pivot = AND(COUNTIF(pv_ok,TRUE)=ROWS(pv_ok),ABS(SUM(pv_rev)-book_revenue)<=0.005,ABS(SUM(pv_direct)-SUMIFS(ac_direct_cost,ac_periods,">0"))<=0.005)
 chk_scale = AND(ISNUMBER(p_cost_unit_scale),p_cost_unit_scale>0)
 chk_credits = ABS(SUM(oc_amount)+credits_unattributed-credits_total)<=0.005
-chk_all = AND(book_recon_ok,chk_revenue,chk_cost,chk_keymap,chk_headline,chk_capacity,chk_idkeys,self_f01_ok,chk_pivot,chk_scale,chk_credits,OR(chk_revenue_stated="not_stated",chk_revenue_stated),OR(chk_provider_stated="not_stated",chk_provider_stated),OR(chk_cloud_stated="not_stated",chk_cloud_stated))
+chk_all = IFERROR(AND(book_recon_ok,chk_revenue,chk_cost,chk_keymap,chk_headline,chk_capacity,chk_idkeys,self_f01_ok,chk_pivot,chk_scale,chk_credits,OR(chk_revenue_stated="not_stated",chk_revenue_stated),OR(chk_provider_stated="not_stated",chk_provider_stated),OR(chk_cloud_stated="not_stated",chk_cloud_stated)),FALSE)
 ```
 
   `recon_revenue_stated`, `recon_provider_bill` and `recon_cloud_bill` are `Inputs_Recon` cells, tested
