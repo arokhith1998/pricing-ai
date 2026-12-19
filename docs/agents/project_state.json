@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-12-03T18:29:25Z",
+  "updated": "2026-12-19T16:55:08Z",
   "config": {
     "max_concurrent": 4
   },
@@ -5002,15 +5002,11 @@
       "id": "PK-118",
       "title": "Build the audit workbook from the PK-97 spec and verify it against the PK-99 planted answer key",
       "agent": "data-engineer",
-      "status": "APPROVED",
+      "status": "DONE",
       "dependencies": [
         "PK-97"
       ],
-      "owns": [
-        "tools/build_audit_workbook.py",
-        "gtm/ai-margin-audit-workbook.xlsx",
-        "tests/test_audit_workbook_known_answer.py"
-      ],
+      "owns": [],
       "branch": "agent/data-engineer/PK-118",
       "worktree": ".claude/worktrees/PK-118",
       "acceptance": [
@@ -5034,7 +5030,7 @@
       },
       "blocked_by": null,
       "created": "2026-12-01T19:58:46Z",
-      "updated": "2026-12-03T18:29:25Z",
+      "updated": "2026-12-19T16:55:08Z",
       "notes": [
         {
           "ts": "2026-12-01T22:14:44Z",
@@ -5067,8 +5063,18 @@
         {
           "ts": "2026-12-03T18:29:25Z",
           "note": "CI run 47169509479"
+        },
+        {
+          "ts": "2026-12-19T16:55:08Z",
+          "note": "merged as 1c272937816e092c1f26c29a5c36b0e68632e4c1, human-approved by product owner"
         }
-      ]
+      ],
+      "merge_commit": "1c272937816e092c1f26c29a5c36b0e68632e4c1",
+      "human_approval": {
+        "approved": true,
+        "approver": "product owner",
+        "ts": "2026-12-19T16:55:08Z"
+      }
     },
     {
       "id": "PK-119",

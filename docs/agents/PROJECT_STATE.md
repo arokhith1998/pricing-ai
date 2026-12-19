@@ -7,7 +7,7 @@
 Objective: Stand up the multi-agent engineering org and prove it on a real task
 Sprint: 2026-08-29 agent-org phase 1
 Active work: 0/4
-Updated: 2026-12-03T18:29:25Z
+Updated: 2026-12-19T16:55:08Z
 
 ## REVIEW
 - **PK-17** Publish a platform census of target accounts  (market-sizing-analyst, PR #62)
@@ -22,10 +22,6 @@ Updated: 2026-12-03T18:29:25Z
   - owns: docs/legal/one-page-mutual-nda-data-addendum.md
 - **PK-89** Hotfix: add stripe and chargebee to the web SOURCE_SYSTEMS union so main's web CI is green  (web-engineer, PR #92)
   - owns: web/src/lib/salesforce-adapter.ts
-
-## APPROVED
-- **PK-118** Build the audit workbook from the PK-97 spec and verify it against the PK-99 planted answer key  (data-engineer, PR #106, deps PK-97)
-  - owns: tools/build_audit_workbook.py, gtm/ai-margin-audit-workbook.xlsx, tests/test_audit_workbook_known_answer.py
 
 ## READY
 - **PK-114** Contact page and pricing footers follow the two sheet tabs: audit-first wording, band only on deal-guidance tiers  (web-engineer, deps PK-112,PK-113)
@@ -173,6 +169,7 @@ Updated: 2026-12-03T18:29:25Z
 - **PK-113** Website follows the two sheet tabs: AI pricing bottleneck positioning, 14-day audit offer, calculator entry  (web-engineer, PR #99)
 - **PK-116** Cut the site to one offer: two-item nav, /pricing to /audit, short /audit and /contact, consistent trust and legal pages  (web-engineer, PR #100)
 - **PK-117** Headline and booking link per F18  (web-engineer, PR #101)
+- **PK-118** Build the audit workbook from the PK-97 spec and verify it against the PK-99 planted answer key  (data-engineer, PR #106, deps PK-97)
 - **PK-119** Immersive audit demo on the site: 60-second Figma recording with chapter player, audit plus follow-on subscription (F20)  (web-engineer, PR #103)
 - **PK-12** Close the PK-9 review nits: competitor-watch Terms anchor, stale checklist line, seed-deck credential  (web-engineer, PR #85, deps PK-9)
 - **PK-120** Demo gains the in-development API connection and dashboard scene; 68-second video; F21 follow-on wording  (web-engineer, PR #104)
