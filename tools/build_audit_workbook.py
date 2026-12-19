@@ -30,6 +30,8 @@ is load-bearing:
      surrogate ids for every join. Unfixed: MATCH/COUNTIF on the key text,
      which treats * ? ~ as wildcards, ignores case and rejects criteria
      longer than 255 characters.
+  u  cost unit scale. Fixed: cost_amount is multiplied by p_cost_unit_scale (1 for dollars, 0.01 for a
+     file in cents). Unfixed: the parameter is ignored, so a cents file is read 100 times too large.
 """
 from __future__ import annotations
 
@@ -57,6 +59,7 @@ class Fixes:
     d: bool = True
     k: bool = True
     ov: bool = True      # cost coverage by overlap with a billing period (False: the earlier containment test)
+    u: bool = True       # cost amounts times p_cost_unit_scale (False: the parameter is ignored)
 
 
 # --------------------------------------------------------------------------
@@ -165,7 +168,7 @@ MONEY_FMT = "#,##0.00"
 
 _AT = re.compile(r"@@?([A-Za-z_][A-Za-z_0-9]*)")
 _RUN = re.compile(r"\{run:([A-Za-z_0-9]+)\}")
-_XLFN = re.compile(r"(?<![A-Za-z_.])(MINIFS|MAXIFS|UNICODE)\(")
+_XLFN = re.compile(r"(?<![A-Za-z_.])(MINIFS|MAXIFS|UNICODE|TEXTJOIN)\(")
 
 
 class Registry:
@@ -347,7 +350,8 @@ def definition(fx: Fixes, nrev: int, ncost: int, nper: int, nacc: int, npool: in
         Col("cost_row_id", "ROW()-1"),
         Col("cc_parses", 'AND(@cost_amount<>"",ISERROR(SEARCH(",",@cost_amount)),ISERROR(SEARCH("$",@cost_amount)),'
                          'ISNUMBER(VALUE(@cost_amount)))'),
-        Col("cc_amount", "IF(@cc_parses,VALUE(@cost_amount),0)", fmt=MONEY_FMT),
+        Col("cc_amount", "IF(@cc_parses,ROUND(VALUE(@cost_amount)*p_cost_unit_scale,10),0)" if fx.u
+            else "IF(@cc_parses,VALUE(@cost_amount),0)", fmt=MONEY_FMT),
         Col("cc_cur", "UPPER(@cost_currency)"),
         Col("cc_month", "IFERROR(DATE(YEAR(@cost_start),MONTH(@cost_start),1),0)", fmt=DATE_FMT),
         Col("cc_one_month", "IFERROR(DATE(YEAR(@cost_end),MONTH(@cost_end),1)=@cc_month,FALSE)"),
@@ -494,7 +498,131 @@ def definition(fx: Fixes, nrev: int, ncost: int, nper: int, nacc: int, npool: in
     S.append(("Calc_Plan", nplan, plan_cols()))
     # ---------------- Calc_Storage --------------------------------------------
     S.append(("Calc_Storage", nmonth, storage_cols()))
+    # ---------------- readout outputs (PK-122) ---------------------------------
+    S.append(("Out_Credits", nacc, [
+        Col("oc_idx", "ROW()-1"),
+        Col("oc_ix", "IFERROR(MATCH(@oc_idx,ac_credit_seq,0),0)"),
+        Col("oc_account", 'IF(@oc_ix=0,"",INDEX(ac_id,@oc_ix))'),
+        Col("oc_code", 'IF(@oc_ix=0,"",INDEX(ac_customer_code,@oc_ix))'),
+        Col("oc_rows", "IF(@oc_ix=0,0,INDEX(ac_credit_n,@oc_ix))"),
+        Col("oc_amount", "IF(@oc_ix=0,0,INDEX(ac_vendor_credits,@oc_ix))", fmt=MONEY_FMT),
+        Col("oc_line", 'IF(@oc_ix=0,"",@oc_code&": "&TEXT(@oc_amount,"#,##0.00"))'),
+    ]))
+    S.append(("Out_MethodLog", len(METHOD_LOG), [
+        Col("ml_id"), Col("ml_ref"),
+        Col("ml_date_slug", 'IF(audit_slug="","slug_not_entered",IF(audit_date="","",TEXT(audit_date,"yyyy-mm-dd")&" ")&audit_slug)'),
+        Col("ml_step"), Col("ml_rule"), Col("ml_formula"), Col("ml_inputs"), Col("ml_judgement"), Col("ml_alternative"),
+        Col("ml_sensitivity_pct", 'IF(OR(@ml_ref="F-11",@ml_ref="F-14"),sens_pct,"not_applicable")'),
+        Col("ml_basis_label"),
+    ]))
     return S
+
+
+# One entry per spec formula and per threshold. (ref, step, rule in words, formula names printed in the log,
+# inputs, judgement call, alternative considered, basis label). The formula text is the spec's formula body for
+# each name, generated from the build, so the log cannot drift from the spec.
+DC, RO = "declared_cost", "revenue-only"
+METHOD_LOG = [
+    ("F-00", "Day 2, account to customer code",
+     "The customer code shown in the readout comes from an explicit table, never from a join of cost to customers.",
+     ["ac_customer_code"], "am_account_id, am_customer_code", "none", "none", RO),
+    ("F-01", "Day 2, whole-month period test",
+     "A period counts when it is exactly N whole calendar months, end inclusive, for any billing day.",
+     ["bp_nxt", "bp_n", "bp_whole"], "rev_period_start, rev_period_end",
+     "none, fixed by billing._whole_months", "pro-rating by days, rejected (R5)", RO),
+    ("F-02", "Day 3, cost hygiene",
+     "Each cost row is read as it came. Missing dates, blank, unparseable and negative amounts, conflicts and duplicates "
+     "are flagged and excluded with a reason and their dollars. The amount is multiplied by the cost unit scale.",
+     ["cc_parses", "cc_amount", "cc_pre_flag", "cc_hy_flag"],
+     "cost_amount, cost_start, cost_end, cost_currency, p_cost_unit_scale",
+     "vendor credits are left out, not netted", "netting credits against cost", DC),
+    ("F-03", "Day 1, book currency",
+     "The book currency is the billing currency with the most billing-ok periods, fixed before alignment.",
+     ["book_currency"], "rev_currency", "none", "none", RO),
+    ("F-04", "Day 1 and Day 3, attribution through the declared key map",
+     "A cost row reaches an account only through the declared key map, or a source_record_id key that is a billing account. "
+     "Nothing is inferred.", ["cc_map_row", "cc_acct_ix", "cc_key_mapped"],
+     "customer_key, customer_key_type, map_customer_key, map_customer_key_type, map_source_record_id",
+     "none by us, coverage is set by the customer's own map", "inferred or fuzzy matching, rejected (ADR-007)", DC),
+    ("F-05", "Day 3, pool membership and exact-cent allocation",
+     "Only a pool the customer confirmed gets a rule. A pool row is split by the rule's driver in whole cents, leftover "
+     "cents by largest remainder, ties by account code ascending, only to periods of exactly one month.",
+     ["cc_pool_ix", "al_pool_total", "al_rank", "al_amount"],
+     "alloc_pool_id, alloc_rule_id, alloc_confirmed, drv_amount, bp_units, bp_revenue",
+     "the rule for each pool, confirmed by the customer", "no rule, which leaves the pool unallocated", DC),
+    ("F-06", "Day 2 and Day 3, period eligibility, cost placement and class",
+     "A period is scored only if it passes the conditions in order. A cost row is placed only when its whole range lies "
+     "inside a period that passes the earlier conditions; otherwise it is a counted exclusion with a reason.",
+     ["bp_pre_flag", "bp_flag", "cc_flag", "cc_class"], "bp_start, bp_end, cost_start, cost_end",
+     "the exclusion order is fixed by the design doc", "majority-of-days assignment for straddling cost rows", DC),
+    ("F-07", "Day 2 and Day 4, revenue and result per period",
+     "Result is revenue less attributed cost on aligned periods only. Revenue is the recurring and usage lines; "
+     "one-time and setup lines are shown, not used.", ["bp_revenue", "bp_result_num"],
+     "rev_invoiced_amount, rev_line_type", "one-time and setup lines kept out; no proration (R5)",
+     "invoiced_amount as it stands", DC),
+    ("F-08", "Day 1 and Day 3, reconciliation and readout state",
+     "Total valid cost read equals cost placed plus the unallocated line plus counted exclusions. A failed check on "
+     "chk_all blocks the readout (checks_failed); above the unallocated cap the readout is an upper bound.",
+     ["book_valid_cost", "book_recon_gap", "book_recon_ok", "readout_state"], "cc_amount, cc_class, p_unalloc_cap",
+     "the 20 percent cap is a policy starting point", "withholding per-account figures above the cap", DC),
+    ("F-09", "Day 4, account rollup and health band",
+     "Sum aligned periods per account and band the result. Unallocated cost is outside every term.",
+     ["ac_revenue", "ac_attributed_cost", "ac_result", "ac_band"], "bp_revenue, bp_attributed_cost, p_band_thin_max",
+     "the thin band, set with the customer", "other bands", DC),
+    ("F-10", "Day 4 and Day 12, independent second method and raw-row pivot",
+     "Each total is recomputed along a different path. The raw-row pivot finds each account from the raw text and places "
+     "each raw row by its raw dates, and must tie to the per-account totals.",
+     ["chk_revenue", "chk_cost", "chk_keymap", "chk_pivot", "chk_all"], "rev_invoiced_amount, cost_amount, map_customer_key",
+     "none", "a PivotTable, not portable between engines", DC),
+    ("F-11", "Day 6, sensitivity",
+     "Recompute each account with direct cost only and with the alternative allocation the customer confirmed. "
+     "An account whose sign flips is uncertain.", ["ac_result_direct_only", "ac_result_alt", "ac_uncertain", "sens_pct"],
+     "alloc_alt_rule_id, alloc_alt_confirmed", "which alternative rule", "the other confirmed driver", DC),
+    ("F-12", "Day 5, heavy-user tail and top-customer concentration",
+     "Rank accounts by attributed cost per month, report cost share by decile, and the share of attributed cost held by "
+     "the top N accounts. Unallocated cost is outside the denominator.",
+     ["ac_cost_rank", "ac_decile", "top_n", "top_n_share"], "ac_attributed_cost, p_top_n, p_min_accounts",
+     "decile boundaries on small books, the revenue-middle definition, the value of N", "none", DC),
+    ("F-13", "Day 5 and Day 6, cost per unit and break-even",
+     "Break-even is computed per customer from that customer's own fixed fee, price per unit and cost per unit.",
+     ["ac_cpu", "ac_be_shape", "ac_be_usage", "ac_headroom"], "bp_units, bp_usage_amount, bp_attributed_cost",
+     "cost proportional to units at the account's own cost per unit", "a fixed plus variable cost split", DC),
+    ("F-14", "Day 6, accounts that cost more to serve than they pay",
+     "An account is negative when attributed cost exceeds revenue over its aligned periods; the shortfall and persistence "
+     "are reported beside the driver of the gap.", ["ac_neg", "neg_count", "neg_shortfall", "ac_persistent"],
+     "ac_revenue, ac_attributed_cost", "the driver of each gap, chosen per account", "none", DC),
+    ("F-15", "Day 3, storage share of cost",
+     "Storage share is by calendar month of cost_start over complete months; the shift compares the last three with the first three.",
+     ["st_share", "first3_share", "last3_share", "storage_shift"], "cost_category, cost_start, cc_amount",
+     "none", "none", DC),
+    ("F-16", "Day 8 to Day 10, revenue-only analyses",
+     "Predictability, discount, pilot-to-ARR and the static re-pricing table use revenue only; nothing here has a cost basis.",
+     ["bp_concession", "arr_reported", "pilot_share", "bp_reprice_1"], "bp_list, bp_invoiced, pilot_class, st_platform_fee",
+     "pilot classification, structure design, value metric", "other structures", RO),
+    ("F-18", "Day 11, readout outputs: vendor credits",
+     "Vendor credits (negative cost lines) are left out of cost and listed by account, so the reader can see the direction "
+     "of what is missing.", ["credits_total", "credits_unattributed", "credits_by_account", "chk_credits"],
+     "cost_amount, cc_hy_flag, ac_vendor_credits", "none", "netting credits against cost", DC),
+    ("T-01", "Threshold, cost unit scale",
+     "p_cost_unit_scale multiplies every cost amount: 1 for dollars, 0.01 for a file in cents.", ["chk_scale"],
+     "p_cost_unit_scale", "the unit of the customer's cost file, read from the customer's field dictionary",
+     "per-vendor scale, not needed while the file has one unit", DC),
+    ("T-02", "Threshold, thin band",
+     "p_band_thin_max is the share of revenue at or below which a non-negative account is thin.", [], "p_band_thin_max",
+     "set with the customer", "other bands", DC),
+    ("T-03", "Threshold, unallocated cap",
+     "p_unalloc_cap is the unallocated share above which the readout is an upper bound.", [], "p_unalloc_cap",
+     "a policy starting point (F12)", "withholding per-account figures", DC),
+    ("T-04", "Threshold, allocated caution",
+     "p_alloc_caution is the allocated share at or above which the caution prints.", [], "p_alloc_caution",
+     "a policy starting point", "none", DC),
+    ("T-05", "Threshold, minimum accounts",
+     "p_min_accounts and p_min_accounts_p90 gate every book percentage, median and percentile.", [],
+     "p_min_accounts, p_min_accounts_p90", "a policy starting point", "none", DC),
+    ("T-06", "Threshold, top N",
+     "p_top_n is the number of accounts in the top-customer concentration figure.", [], "p_top_n",
+     "set with the customer", "the costliest tenth of accounts", DC),
+]
 
 
 def alloc_cols(fx: Fixes, sfx: str, rule_rng: str, conf_rng: str, shared: bool = True):
@@ -590,7 +718,12 @@ def account_cols(fx: Fixes, nstruct: int):
             fmt=MONEY_FMT),
         Col("ac_a3_flag", "@ac_a3_amount>0"),
         Col("ac_revenue_less_a3", "@ac_revenue-@ac_a3_amount", fmt=MONEY_FMT),
-        Col("ac_vendor_credits", 'SUMIFS(cc_amount,cc_hy_flag,"cost_negative_amount",cc_acct_ix,@ac_ix)', fmt=MONEY_FMT),
+        Col("ac_vendor_credits", 'SUMIFS(cc_amount,cc_hy_flag,"cost_negative_amount",cc_cur,book_currency,cc_acct_ix,@ac_ix)', fmt=MONEY_FMT),
+        Col("ac_credit_n", 'IF(@ac_ix=0,0,COUNTIFS(cc_hy_flag,"cost_negative_amount",cc_cur,book_currency,cc_acct_ix,@ac_ix))'),
+        Col("ac_credit_seq", 'IF(@ac_credit_n>0,COUNTIF({run:ac_credit_n},">0"),"")'),
+        Col("ac_sort", "IF(@ac_ix=0,0,INDEX(rv_acct_sort,@ac_ix))"),
+        Col("ac_top_rank", 'IF(@ac_periods=0,0,SUMPRODUCT((ac_periods>0)*(((ac_attributed_cost-@ac_attributed_cost)>0.000001)'
+                           '+(ABS(ac_attributed_cost-@ac_attributed_cost)<=0.000001)*(ac_sort<@ac_sort)))+1)'),
         Col("ac_result_direct_only", "@ac_revenue-@ac_direct_cost", fmt=MONEY_FMT),
         Col("ac_alloc_cost_alt", f"SUMIFS(bp_alloc_cost_alt,{sel},bp_aligned,TRUE)", fmt=MONEY_FMT),
         Col("ac_result_alt", 'IF(alloc_alt_any,@ac_revenue-@ac_direct_cost-@ac_alloc_cost_alt,"")', fmt=MONEY_FMT),
@@ -717,7 +850,8 @@ def book_cells(nstruct: int):
         C("book_unalloc_share", 'IF(book_valid_cost=0,"",book_unalloc_cost/book_valid_cost)'),
         C("book_alloc_share", 'IF(book_valid_cost=0,"",book_placed_alloc/book_valid_cost)'),
         C("book_attr_coverage", 'IF(book_valid_cost=0,"",(book_placed_direct+book_placed_alloc)/book_valid_cost)'),
-        C("readout_state", 'IF(NOT(decl_received),"cost_basis_not_declared",IF(book_unalloc_share>p_unalloc_cap,"upper_bound","ready"))'),
+        C("readout_state", 'IF(NOT(decl_received),"cost_basis_not_declared",IF(NOT(chk_all),"checks_failed",'
+                           'IF(book_unalloc_share>p_unalloc_cap,"upper_bound","ready")))'),
         C("book_scored", 'COUNTIF(ac_periods,">0")'),
         C("book_revenue", 'SUMIFS(ac_revenue,ac_periods,">0")', MONEY_FMT),
         C("book_attributed_cost", 'SUMIFS(ac_attributed_cost,ac_periods,">0")', MONEY_FMT),
@@ -758,11 +892,21 @@ def book_cells(nstruct: int):
         C("arr_reported", '12*SUMPRODUCT(bp_billing_ok*(bp_currency=book_currency)'
                           '*(bp_start<=win_end_billing)*(bp_end>=DATE(YEAR(win_end_billing),MONTH(win_end_billing),1))'
                           '*bp_recurring_fee/(bp_n+(bp_n<1)))', MONEY_FMT),
+        C("top_n", "MIN(p_top_n,book_scored)"),
+        C("top_n_share", 'IF(NOT(decl_received),"refused",IF(AND(book_scored>=p_min_accounts,book_attributed_cost>0),'
+                         'SUMPRODUCT((ac_periods>0)*(ac_top_rank<=top_n)*ac_attributed_cost)/book_attributed_cost,"not_provided"))'),
+        C("credits_total", 'SUMIFS(cc_amount,cc_hy_flag,"cost_negative_amount",cc_cur,book_currency)', MONEY_FMT),
+        C("credits_rows", 'COUNTIFS(cc_hy_flag,"cost_negative_amount",cc_cur,book_currency)'),
+        C("credits_unattributed", 'SUMIFS(cc_amount,cc_hy_flag,"cost_negative_amount",cc_cur,book_currency,cc_acct_ix,0)', MONEY_FMT),
+        C("credits_by_account", 'IF(credits_rows=0,"none",TEXTJOIN("; ",TRUE,oc_line,IF(credits_unattributed<>0,'
+                                '"not attributed to an account: "&TEXT(credits_unattributed,"#,##0.00"),"")))'),
+        C("keymap_entries", 'SUMPRODUCT(--(map_customer_key<>""))'),
+        C("alloc_confirmed_n", "COUNTIF(alloc_confirmed,TRUE)"),
     ]
     return cells
 
 
-def check_cols(fx: Fixes, nacc: int, ncost: int):
+def check_cols(fx: Fixes, nacc: int, ncost: int, nrev: int = 2):
     inm = (f'AND(@customer_key<>"",OR(SUMPRODUCT(EXACT(map_customer_key_type,@customer_key_type)*EXACT(map_customer_key,@customer_key))>0,'
            f'AND(@customer_key_type="source_record_id",{_cnt(fx, "rev_account_id", "@customer_key")}>0)))')
     cols = [
@@ -775,12 +919,30 @@ def check_cols(fx: Fixes, nacc: int, ncost: int):
                        '+SUMIFS(al_placed_amount,al_acct_ix,@ck_ix)', n=nacc, fmt=MONEY_FMT),
         Col("ck_neg", "@ck_cost>@ck_rev", n=nacc),
         Col("ck_in_map", inm, n=ncost, arr=True),
-        Col("ck_amt", 'IF(ISERROR(SEARCH(",",@cost_amount))*ISERROR(SEARCH("$",@cost_amount)),IFERROR(VALUE(@cost_amount),0),0)',
+        Col("ck_amt", ('IF(ISERROR(SEARCH(",",@cost_amount))*ISERROR(SEARCH("$",@cost_amount)),'
+                       'IFERROR(ROUND(VALUE(@cost_amount)*p_cost_unit_scale,10),0),0)') if fx.u else
+                      'IF(ISERROR(SEARCH(",",@cost_amount))*ISERROR(SEARCH("$",@cost_amount)),IFERROR(VALUE(@cost_amount),0),0)',
             n=ncost, fmt=MONEY_FMT),
         Col("ck_acct", 'IF(@customer_key_type="source_record_id",@customer_key,IFERROR(INDEX(map_source_record_id,'
                        'MATCH(1,EXACT(map_customer_key_type,@@customer_key_type)*EXACT(map_customer_key,@@customer_key),0)),""))',
             n=ncost, arr=True),
         Col("ck_no_billing", f'AND(@ck_in_map,{_cnt(fx, "rev_account_id", "@ck_acct")}=0)', n=ncost, arr=True),
+        # Raw-row pivot (PK-122). Each raw row finds its own account with an exact match on the raw text (never the
+        # calculated surrogates), and is placed by its raw dates against the aligned periods. bp_aligned, rv_keep and
+        # cc_hy_ok are used only as filters.
+        Col("pv_rev_ix", 'IF(@rev_account_id="",0,IFERROR(MATCH(TRUE,EXACT(rev_account_id,@rev_account_id),0),0))',
+            n=nrev, arr=True),
+        Col("pv_rev_amt", 'IF(AND(@pv_rev_ix>0,ISNUMBER(@rev_invoiced_amount),@rev_line_type<>"one_time",@rev_line_type<>"setup",'
+                          '@rv_keep,COUNTIFS(bp_acct_ix,@pv_rev_ix,bp_start,@rev_period_start,bp_end,@rev_period_end,'
+                          'bp_aligned,TRUE)>0),@rev_invoiced_amount,0)', n=nrev, fmt=MONEY_FMT),
+        Col("pv_cost_ix", 'IF(OR(NOT(decl_received),@ck_acct=""),0,IFERROR(MATCH(TRUE,EXACT(rev_account_id,@ck_acct),0),0))',
+            n=ncost, arr=True),
+        Col("pv_cost_amt", 'IF(AND(@pv_cost_ix>0,@cc_hy_ok,UPPER(@cost_currency)=book_currency,'
+                           'COUNTIFS(bp_acct_ix,@pv_cost_ix,bp_start,"<="&@cost_start,bp_end,">="&@cost_end,bp_aligned,TRUE)>0),'
+                           '@ck_amt,0)', n=ncost, fmt=MONEY_FMT),
+        Col("pv_rev", "SUMIFS(pv_rev_amt,pv_rev_ix,@ck_ix)", n=nacc, fmt=MONEY_FMT),
+        Col("pv_direct", "SUMIFS(pv_cost_amt,pv_cost_ix,@ck_ix)", n=nacc, fmt=MONEY_FMT),
+        Col("pv_ok", "AND(ABS(@pv_rev-@ac_revenue)<=0.005,ABS(@pv_direct-@ac_direct_cost)<=0.005)", n=nacc),
     ]
     return cols
 
@@ -806,7 +968,12 @@ def check_cells():
         C("chk_capacity", "AND(ROWS(bp_id)=COUNTIF(rv_period_first,TRUE),ROWS(ac_idx)=COUNTIF(rv_acct_first,TRUE),"
                           "ROWS(pl_idx)>=MAX(1,COUNTIF(rv_plan_first,TRUE)),ROWS(cur_idx)>COUNTIF(bp_cur_first,TRUE))"),
         C("chk_idkeys", "COUNTIF(rv_key_bad,TRUE)=0"),
+        C("chk_pivot", 'AND(COUNTIF(pv_ok,TRUE)=ROWS(pv_ok),ABS(SUM(pv_rev)-book_revenue)<=0.005,'
+                       'ABS(SUM(pv_direct)-SUMIFS(ac_direct_cost,ac_periods,">0"))<=0.005)'),
+        C("chk_scale", "AND(ISNUMBER(p_cost_unit_scale),p_cost_unit_scale>0)"),
+        C("chk_credits", "ABS(SUM(oc_amount)+credits_unattributed-credits_total)<=0.005"),
         C("chk_all", 'AND(book_recon_ok,chk_revenue,chk_cost,chk_keymap,chk_headline,chk_capacity,chk_idkeys,self_f01_ok,'
+                     'chk_pivot,chk_scale,chk_credits,'
                      'OR(chk_revenue_stated="not_stated",chk_revenue_stated),'
                      'OR(chk_provider_stated="not_stated",chk_provider_stated),OR(chk_cloud_stated="not_stated",chk_cloud_stated))'),
     ]
@@ -901,7 +1068,7 @@ def formula_index(fixes: Fixes = Fixes()) -> dict[str, tuple[str, bool]]:
         for c in cols:
             if c.formula is not None:
                 out[c.name] = (spec_form(c.formula), c.arr)
-    for c in check_cols(fixes, 2, 2):
+    for c in check_cols(fixes, 2, 2, 2):
         if c.formula is not None:
             out[c.name] = (spec_form(c.formula), c.arr)
     for c in book_cells(1) + check_cells():
@@ -956,7 +1123,7 @@ def build_workbook(path: str | Path, data: AuditData | None = None, fixes: Fixes
     ws_self = wb.create_sheet("Selftest")
 
     # check columns sit on the Check sheet next to their cells
-    chk = check_cols(fixes, sz["nacc"], sz["ncost"])
+    chk = check_cols(fixes, sz["nacc"], sz["ncost"], sz["nrev"])
     layout["Check"] = (ws_check, 1, chk)
     for i, col in enumerate(chk, start=1):
         reg.add(col.name, "Check", i, 2, 1 + col.n)
@@ -979,6 +1146,11 @@ def build_workbook(path: str | Path, data: AuditData | None = None, fixes: Fixes
     ws_decl["A6"] = ("The cost file is declared_cost only through this declaration. Without it every "
                      "revenue-less-cost figure refuses and no account-level figure exists.")
     ws_decl["B3"].number_format = DATE_FMT
+    ws_decl["A8"], ws_decl["B8"] = "audit_slug (the audit's slug only, no customer name; method log)", decl.get("slug", "")
+    ws_decl["A9"], ws_decl["B9"] = "audit_date (method log)", decl.get("audit_date")
+    ws_decl["B9"].number_format = DATE_FMT
+    reg.add("audit_slug", "Declaration", 2, 8, 8)
+    reg.add("audit_date", "Declaration", 2, 9, 9)
     reg.add("decl_received", "Declaration", 2, 2, 2)
     reg.add("decl_date", "Declaration", 2, 3, 3)
     reg.add("decl_role", "Declaration", 2, 4, 4)
@@ -990,7 +1162,9 @@ def build_workbook(path: str | Path, data: AuditData | None = None, fixes: Fixes
               ("p_breakeven_min_periods", 3, "aligned periods per account for break-even"),
               ("p_near_headroom", 1.25, "break-even usage over current usage below which a break-even account is near break-even"),
               ("p_band_thin_max", 0.30, "result as a share of revenue at or below which a non-negative account is thin"),
-              ("p_recon_tolerance", 0.01, "tolerance for the customer's stated totals (F-10); set at Day 1")]
+              ("p_recon_tolerance", 0.01, "tolerance for the customer's stated totals (F-10); set at Day 1"),
+              ("p_cost_unit_scale", 1, "multiplies every cost amount: 1 for a cost file in dollars, 0.01 for a file in cents"),
+              ("p_top_n", 5, "accounts in the top-customer concentration figure (F-12); capped at the scored accounts")]
     ws_par["A1"], ws_par["B1"], ws_par["C1"] = "parameter", "value", "meaning"
     for i, (n, v, note) in enumerate(params, start=2):
         v = (data.params.get(n, v) if data else v)
@@ -1031,6 +1205,7 @@ def build_workbook(path: str | Path, data: AuditData | None = None, fixes: Fixes
         ws.freeze_panes = "A2"
     if data is not None:
         _fill_inputs(layout, data)
+    _fill_method_log(layout["Out_MethodLog"][0])
 
     for i, c in enumerate(cells, start=1):
         ws_book.cell(i + 1, 1, c.name).font = Font(bold=True)
@@ -1058,6 +1233,10 @@ def build_workbook(path: str | Path, data: AuditData | None = None, fixes: Fixes
     _write_selftest(ws_self, reg)
     _write_front(ws_readme, ws_dict, fixes)
 
+    for k, extra in enumerate(("Out_Credits", "Out_MethodLog"), start=1):    # the readout tables sit together after Out_Tail
+        ws_extra = wb[extra]
+        wb._sheets.remove(ws_extra)
+        wb._sheets.insert(wb.sheetnames.index("Out_Tail") + k, ws_extra)
     wb.calculation.fullCalcOnLoad = True
     path = Path(path)
     wb.save(path)
@@ -1088,6 +1267,20 @@ def _fill_inputs(layout: dict, data: AuditData) -> None:
     put("Inputs_Customers", data.customers, ["account_id", "pilot_ended", "pilot_converted"])
     put("Inputs_Pilot", data.pilot, ["account_id", "period_start", "class"])
     put("Inputs_Structure", data.structures, ["name", "platform_fee", "allowance", "overage_rate", "commit", "cap"])
+
+
+def _fill_method_log(ws) -> None:
+    """The method-log rows: one per spec formula and threshold. ml_formula prints the spec's body for each named
+    formula (generated from the build); ml_sensitivity_pct and ml_date_slug are live formulas."""
+    fidx = formula_index()
+    cols = {c.name: i for i, c in enumerate(definition(Fixes(), 2, 2, 2, 2, 2, 2, 2, 2, 1)[-1][2], start=1)}
+    for r, (ref, step, rule, keys, inputs, judgement, alternative, basis) in enumerate(METHOD_LOG, start=2):
+        formula = "\n".join(f"{k} = {fidx[k][0]}" for k in keys) if keys else "(a parameter on the Params sheet, no formula)"
+        for name, val in (("ml_id", f"ML-{r - 1:03d}"), ("ml_ref", ref), ("ml_step", step), ("ml_rule", rule),
+                          ("ml_formula", formula), ("ml_inputs", inputs), ("ml_judgement", judgement),
+                          ("ml_alternative", alternative), ("ml_basis_label", basis)):
+            ws.cell(r, cols[name], val)
+        ws.cell(r, cols["ml_formula"]).alignment = Alignment(wrap_text=True, vertical="top")
 
 
 def _write_disclosure(ws, reg: Registry) -> None:
@@ -1154,14 +1347,17 @@ def _write_selftest(ws, reg: Registry) -> None:
 
 def _write_front(ws_readme, ws_dict, fixes: Fixes) -> None:
     lines = [
-        "AI pricing and margin audit workbook (generated, do not edit by hand).",
+        "AI pricing audit workbook (generated, do not edit by hand).",
         "Generated by tools/build_audit_workbook.py from gtm/ai-margin-audit-workbook-spec.md.",
         "Named ranges are sized to the data. Re-run the script with the customer's export to size every sheet;",
         "the file holds no cached values and is meaningful only after a spreadsheet engine recalculates it.",
         "Every revenue-less-cost figure carries the label: " + LABEL_DECLARED_COST + ".",
         "Unallocated cost is its own line and is in no account total.",
         "Matching is exact and case-sensitive: keys are opaque, and * ? ~ are ordinary characters.",
-        "Pre-send checks: Check!chk_all, and the Selftest sheet (F-01) must read TRUE.",
+        "Pre-send checks: Check!chk_all must read TRUE (it includes the Selftest sheet, F-01, and the raw-row pivot chk_pivot).",
+        "Calc_Book!readout_state reads checks_failed whenever chk_all is FALSE; nothing is sent in that state.",
+        "Cost unit: Params!p_cost_unit_scale is 1 for a cost file in dollars and 0.01 for a file in cents; set it from the customer's dictionary.",
+        "Account ids must be ASCII (code points up to 127); the build stops on anything else.",
         "Tested size: 360 revenue rows, 766 cost rows, 31 accounts, 359 periods, 2 allocation pools (718 allocation rows).",
         "Measured: a full recalculation took about 7 seconds in Excel for that size.",
         "ESTIMATE, not measured: the per-row SUMPRODUCT and EXACT scans make the cost grow roughly with the square of the row count,",
@@ -1185,6 +1381,10 @@ def main(argv=None) -> int:
     ap.add_argument("--declared-on", help="YYYY-MM-DD the customer's written declaration was received (needs --declared-role)")
     ap.add_argument("--declared-role", help="role of the person who made the declaration, no name (needs --declared-on)")
     ap.add_argument("--cost", default="cost.csv")
+    ap.add_argument("--cost-unit-scale", type=float, default=None,
+                    help="multiplier for every cost amount: 1 for dollars (default), 0.01 for a cost file in cents")
+    ap.add_argument("--audit-slug", help="the audit's slug only, no customer name (method log)")
+    ap.add_argument("--audit-date", help="YYYY-MM-DD of the audit (method log)")
     ap.add_argument("--excel-at", action="store_true",
                     help="write same-row references as the Excel @ operator (_xlfn.SINGLE); Excel only")
     args = ap.parse_args(argv)
@@ -1200,6 +1400,14 @@ def main(argv=None) -> int:
         ap.error("--declared-on and --declared-role must be given together; without both the declaration stays FALSE")
     data = (load_synthetic_export(Path(args.load_dir), args.billing, args.cost, declaration=decl)
             if args.load_dir else None)
+    if data is not None and args.audit_slug:
+        data.declaration["slug"] = args.audit_slug.strip()
+    if data is not None and args.audit_date:
+        data.declaration["audit_date"] = datetime.strptime(args.audit_date, "%Y-%m-%d").date()
+    if data is not None and args.cost_unit_scale is not None:
+        if args.cost_unit_scale <= 0:
+            ap.error("--cost-unit-scale must be above 0")
+        data.params["p_cost_unit_scale"] = args.cost_unit_scale
     out = build_workbook(args.out, data, at=args.excel_at)
     print(f"wrote {out}")
     return 0

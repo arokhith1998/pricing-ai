@@ -121,11 +121,20 @@ Day numbers count from Day 0 (validated intake). Skip no day; if a day is blocke
 - Start the clock only if the minimum viable set is present. If a file is missing, tell the
   founder to tell the customer what is missing, and the clock has not started.
 - Open the method log entry for this audit (slug only).
+- **Warning, account ids must be ASCII.** The workbook build stops on any account id with a character above
+  code point 127 (an accent, a curly quote, a non-Latin letter), because the tie-break order is only exact for
+  ASCII. Look at the account id column of the billing file when you save it. If any id is not ASCII, tell the
+  founder to ask the customer for ASCII codes before Day 1 ends; never rewrite an id yourself, because the key
+  map joins on it.
 
 ### Day 1: Readiness check and data dictionary (go or no-go)
 
 - Check each file against the data request: columns present, date ranges, currency, tax
   treatment, one row per expected grain. Headers only first, then row counts.
+- **Account ids must be ASCII** (code points up to 127). The build raises an error naming the first id
+  that is not, and writes no workbook. Also read the unit of the cost file from the customer's dictionary
+  (dollars or cents) and set `p_cost_unit_scale` (1 or 0.01) to match; the stated provider and cloud totals fail
+  if it is wrong.
 - Write a data dictionary tab in the workbook: each column, meaning, as stated by the customer.
 - Test the join through the customer-declared key map (cost key to billing account), never an
   inferred match: do the keys and codes match across billing, cost, and customer list? Count
@@ -267,6 +276,10 @@ Day numbers count from Day 0 (validated intake). Skip no day; if a day is blocke
 - **Triple-check the headline** from the raw files: re-run the headline number two ways and
   confirm the slide equals the spreadsheet. If we are wrong about our own headline, the thesis
   dies on this call.
+- **Pre-send, `Check!chk_all` reads TRUE.** Open the `Check` sheet and confirm `chk_all` is TRUE, and that
+  `Calc_Book!readout_state` is not `checks_failed`. If `chk_all` is FALSE, find the failing check (every
+  check is listed on the `Check` sheet), fix the cause or log why it is expected, and recalculate. Nothing is sent
+  while it reads FALSE.
 - **Advisor sign-off** on the readout before it goes out, with synthetic or fully de-identified
   figures only if a third party reviews (per the close script, no real-data readout goes out
   without sign-off). Confirm the advisor review route is allowed under the NDA.
@@ -304,8 +317,9 @@ supplied, not a forecast, not a recovery promise, their decision.
     cost basis is the only computation (F1). No credit toward a subscription is offered on the
     first two audits, and credit terms are set per deal after the third (F4). Do not price or
     promise a product that has not been built.
-  - **Follow-on offer (F16), made only here, in the close, never in the one-page offer's price
-    line or on the site.** Say: "If you want, we can keep going after today for $2,500 a month:
+  - **Follow-on offer (F16, F20, F21), made here, in the close, never in the one-page offer's price
+    line or in the readout. The site shows the subscription as F20 and F21 decide: "hand-run on your
+    exports today; API connection and dashboard in development".** Say: "If you want, we can keep going after today for $2,500 a month:
     we keep your per-customer contribution margin view current on fresh exports, and we
     re-measure at 60 to 90 days so you can see what moved on your own numbers. No credit
     applies from the audit fee on the first two audits." Then stop talking. It is a

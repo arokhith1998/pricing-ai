@@ -457,7 +457,9 @@ The appendix opens with:
 - No claim of recovered revenue, change in contribution margin, or any result from a pricing decision.
   The only guarantee is on delivery, and it is in the engagement letter, not here.
 - No customer name, code, or amount in the repo copy of this file.
-- Pre-send checks (runbook Day 12): the headline equals the spreadsheet; the reconciliation gap is zero;
+- Pre-send checks (runbook Day 12): `Check!chk_all` reads TRUE and `readout_state` is not `checks_failed`
+  (the workbook states `checks_failed` whenever any check fails; nothing is sent in that state); the headline
+  equals the spreadsheet; the reconciliation gap is zero;
   every use of the word margin matches the verbatim label and every share or percentage slot carries a
   label or a revenue-only tag; no em dashes; advisor sign-off done (synthetic or fully de-identified
   figures only if a third party reviews, and only if the NDA allows it).
