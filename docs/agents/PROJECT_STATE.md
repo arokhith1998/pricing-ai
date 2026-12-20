@@ -7,11 +7,9 @@
 Objective: Stand up the multi-agent engineering org and prove it on a real task
 Sprint: 2026-08-29 agent-org phase 1
 Active work: 0/4
-Updated: 2026-12-20T21:02:30Z
+Updated: 2026-12-20T21:04:24Z
 
 ## REVIEW
-- **PK-122** Workbook outputs the readout template still needs: Out_Credits, top_n_share, method appendix, PivotTable cross-check, cost-unit scale  (data-engineer, PR #107, deps PK-118)
-  - owns: tools/build_audit_workbook.py, gtm/ai-margin-audit-workbook.xlsx, tests/test_audit_workbook_known_answer.py, gtm/ai-margin-audit-workbook-spec.md, gtm/ai-margin-audit-delivery-template.md, gtm/ai-margin-audit-runbook.md, docs/reviews/2026-11-10-audit-first/FOUNDER-DECISIONS.md
 - **PK-17** Publish a platform census of target accounts  (market-sizing-analyst, PR #62)
   - owns: vault/Competitive/2026-11-07-platform-census-and-ai-native-sizing.md
 - **PK-18** Add the pricing-surface interview module  (customer-success, PR #62)
@@ -24,6 +22,10 @@ Updated: 2026-12-20T21:02:30Z
   - owns: docs/legal/one-page-mutual-nda-data-addendum.md
 - **PK-89** Hotfix: add stripe and chargebee to the web SOURCE_SYSTEMS union so main's web CI is green  (web-engineer, PR #92)
   - owns: web/src/lib/salesforce-adapter.ts
+
+## APPROVED
+- **PK-122** Workbook outputs the readout template still needs: Out_Credits, top_n_share, method appendix, PivotTable cross-check, cost-unit scale  (data-engineer, PR #107, deps PK-118)
+  - owns: tools/build_audit_workbook.py, gtm/ai-margin-audit-workbook.xlsx, tests/test_audit_workbook_known_answer.py, gtm/ai-margin-audit-workbook-spec.md, gtm/ai-margin-audit-delivery-template.md, gtm/ai-margin-audit-runbook.md, docs/reviews/2026-11-10-audit-first/FOUNDER-DECISIONS.md
 
 ## READY
 - **PK-114** Contact page and pricing footers follow the two sheet tabs: audit-first wording, band only on deal-guidance tiers  (web-engineer, deps PK-112,PK-113)
