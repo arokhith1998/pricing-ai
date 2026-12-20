@@ -7,7 +7,7 @@
 Objective: Stand up the multi-agent engineering org and prove it on a real task
 Sprint: 2026-08-29 agent-org phase 1
 Active work: 1/4
-Updated: 2026-12-20T20:18:39Z
+Updated: 2026-12-20T20:19:16Z
 
 ## IN_PROGRESS
 - **PK-122** Workbook outputs the readout template still needs: Out_Credits, top_n_share, method appendix, PivotTable cross-check, cost-unit scale  (data-engineer, PR #107, deps PK-118)
@@ -58,6 +58,7 @@ Updated: 2026-12-20T20:18:39Z
   - owns: web/src/app/prototype, web/test/prototype-audit.test.ts
 - **PK-115** Before-and-after readout: re-measure contribution margin per customer 60 to 90 days after the audit  (backend-engineer, deps PK-99)
   - owns: pricing/margin_compare.py, tests/test_margin_compare.py
+- **PK-123** Gate before first customer audit: full workbook engine suite green on licensed Excel  (qa-engineer, deps PK-122)
 - **PK-13** Reconcile task owns claims with OWNERSHIP.md test-file carve-out  (pk-lead)
 - **PK-16** Copilot hierarchy slices compare every BU and product line to the global 5% fallback instead of the segment-aware reference  (backend-engineer)
 - **PK-2** agentctl creates and removes the git worktree on assign/done  (pk-lead)

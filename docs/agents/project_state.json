@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-12-20T20:18:39Z",
+  "updated": "2026-12-20T20:19:16Z",
   "config": {
     "max_concurrent": 4
   },
@@ -5299,6 +5299,34 @@
         },
         "2026-12-20: founder ruling on rework adds FOUNDER-DECISIONS.md to the claim (land F20/F21 on main with this PR)"
       ]
+    },
+    {
+      "id": "PK-123",
+      "title": "Gate before first customer audit: full workbook engine suite green on licensed Excel",
+      "agent": "qa-engineer",
+      "status": "BACKLOG",
+      "dependencies": [
+        "PK-122"
+      ],
+      "owns": [],
+      "branch": null,
+      "worktree": null,
+      "acceptance": [
+        "PK118_ENGINE=excel pytest tests/test_audit_workbook_known_answer.py passes on a licensed Excel against the merged PK-122 head, including the Excel-only @ grid and K-long tests and every PK-122 planted book",
+        "result, Excel build number and head SHA recorded in the runbook's Day 0 checklist; no customer data"
+      ],
+      "tests": {
+        "required": [
+          "tests/test_audit_workbook_known_answer.py"
+        ],
+        "ci_run": null
+      },
+      "pr": null,
+      "review": null,
+      "blocked_by": null,
+      "created": "2026-12-20T20:19:16Z",
+      "updated": "2026-12-20T20:19:16Z",
+      "notes": []
     }
   ]
 }
