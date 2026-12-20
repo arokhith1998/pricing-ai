@@ -577,3 +577,5 @@
 {"ts": "2026-12-19T17:46:22Z", "event": "status", "task": "PK-122", "agent": "data-engineer", "detail": "READY -> ASSIGNED: claimed 6 path(s)"}
 {"ts": "2026-12-19T17:46:23Z", "event": "status", "task": "PK-122", "agent": "data-engineer", "detail": "ASSIGNED -> IN_PROGRESS"}
 {"ts": "2026-12-19T18:29:35Z", "event": "status", "task": "PK-122", "agent": "data-engineer", "detail": "IN_PROGRESS -> REVIEW: PR #107"}
+{"ts": "2026-12-20T20:18:39Z", "event": "status", "task": "PK-122", "agent": "data-engineer", "detail": "REVIEW -> REWORK_REQUIRED: review rejected: REQUEST_CHANGES: B1 no-declaration book always fails chk_all and readout_state hides it; S1 cost unit undetected without stated totals; S2 Day 14 F21 wording and F20/F21 not on main; S3 chk_pivot independence overstated; S4 no failed-check names, AND skips text; nits"}
+{"ts": "2026-12-20T20:18:40Z", "event": "status", "task": "PK-122", "agent": "data-engineer", "detail": "REWORK_REQUIRED -> IN_PROGRESS"}

@@ -6,12 +6,14 @@
 
 Objective: Stand up the multi-agent engineering org and prove it on a real task
 Sprint: 2026-08-29 agent-org phase 1
-Active work: 0/4
-Updated: 2026-12-19T18:29:35Z
+Active work: 1/4
+Updated: 2026-12-20T20:18:39Z
+
+## IN_PROGRESS
+- **PK-122** Workbook outputs the readout template still needs: Out_Credits, top_n_share, method appendix, PivotTable cross-check, cost-unit scale  (data-engineer, PR #107, deps PK-118)
+  - owns: tools/build_audit_workbook.py, gtm/ai-margin-audit-workbook.xlsx, tests/test_audit_workbook_known_answer.py, gtm/ai-margin-audit-workbook-spec.md, gtm/ai-margin-audit-delivery-template.md, gtm/ai-margin-audit-runbook.md, docs/reviews/2026-11-10-audit-first/FOUNDER-DECISIONS.md
 
 ## REVIEW
-- **PK-122** Workbook outputs the readout template still needs: Out_Credits, top_n_share, method appendix, PivotTable cross-check, cost-unit scale  (data-engineer, PR #107, deps PK-118)
-  - owns: tools/build_audit_workbook.py, gtm/ai-margin-audit-workbook.xlsx, tests/test_audit_workbook_known_answer.py, gtm/ai-margin-audit-workbook-spec.md, gtm/ai-margin-audit-delivery-template.md, gtm/ai-margin-audit-runbook.md
 - **PK-17** Publish a platform census of target accounts  (market-sizing-analyst, PR #62)
   - owns: vault/Competitive/2026-11-07-platform-census-and-ai-native-sizing.md
 - **PK-18** Add the pricing-surface interview module  (customer-success, PR #62)

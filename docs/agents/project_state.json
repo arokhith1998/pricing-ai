@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-12-19T18:29:35Z",
+  "updated": "2026-12-20T20:18:39Z",
   "config": {
     "max_concurrent": 4
   },
@@ -5248,7 +5248,7 @@
       "id": "PK-122",
       "title": "Workbook outputs the readout template still needs: Out_Credits, top_n_share, method appendix, PivotTable cross-check, cost-unit scale",
       "agent": "data-engineer",
-      "status": "REVIEW",
+      "status": "IN_PROGRESS",
       "dependencies": [
         "PK-118"
       ],
@@ -5258,7 +5258,8 @@
         "tests/test_audit_workbook_known_answer.py",
         "gtm/ai-margin-audit-workbook-spec.md",
         "gtm/ai-margin-audit-delivery-template.md",
-        "gtm/ai-margin-audit-runbook.md"
+        "gtm/ai-margin-audit-runbook.md",
+        "docs/reviews/2026-11-10-audit-first/FOUNDER-DECISIONS.md"
       ],
       "branch": "agent/data-engineer/PK-122",
       "worktree": ".claude/worktrees/PK-122",
@@ -5274,10 +5275,15 @@
         "ci_run": null
       },
       "pr": 107,
-      "review": null,
+      "review": {
+        "verdict": "reject",
+        "by": "code-reviewer",
+        "notes": "REQUEST_CHANGES: B1 no-declaration book always fails chk_all and readout_state hides it; S1 cost unit undetected without stated totals; S2 Day 14 F21 wording and F20/F21 not on main; S3 chk_pivot independence overstated; S4 no failed-check names, AND skips text; nits",
+        "ts": "2026-12-20T20:18:39Z"
+      },
       "blocked_by": null,
       "created": "2026-12-01T23:35:27Z",
-      "updated": "2026-12-19T18:29:35Z",
+      "updated": "2026-12-20T20:18:39Z",
       "notes": [
         {
           "ts": "2026-12-19T17:46:22Z",
@@ -5286,7 +5292,12 @@
         {
           "ts": "2026-12-19T18:29:35Z",
           "note": "PR #107"
-        }
+        },
+        {
+          "ts": "2026-12-20T20:18:39Z",
+          "note": "review rejected: REQUEST_CHANGES: B1 no-declaration book always fails chk_all and readout_state hides it; S1 cost unit undetected without stated totals; S2 Day 14 F21 wording and F20/F21 not on main; S3 chk_pivot independence overstated; S4 no failed-check names, AND skips text; nits"
+        },
+        "2026-12-20: founder ruling on rework adds FOUNDER-DECISIONS.md to the claim (land F20/F21 on main with this PR)"
       ]
     }
   ]
