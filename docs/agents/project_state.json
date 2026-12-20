@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-12-20T21:04:24Z",
+  "updated": "2026-12-20T21:05:16Z",
   "config": {
     "max_concurrent": 4
   },
@@ -5248,19 +5248,11 @@
       "id": "PK-122",
       "title": "Workbook outputs the readout template still needs: Out_Credits, top_n_share, method appendix, PivotTable cross-check, cost-unit scale",
       "agent": "data-engineer",
-      "status": "APPROVED",
+      "status": "DONE",
       "dependencies": [
         "PK-118"
       ],
-      "owns": [
-        "tools/build_audit_workbook.py",
-        "gtm/ai-margin-audit-workbook.xlsx",
-        "tests/test_audit_workbook_known_answer.py",
-        "gtm/ai-margin-audit-workbook-spec.md",
-        "gtm/ai-margin-audit-delivery-template.md",
-        "gtm/ai-margin-audit-runbook.md",
-        "docs/reviews/2026-11-10-audit-first/FOUNDER-DECISIONS.md"
-      ],
+      "owns": [],
       "branch": "agent/data-engineer/PK-122",
       "worktree": ".claude/worktrees/PK-122",
       "acceptance": [
@@ -5283,7 +5275,7 @@
       },
       "blocked_by": null,
       "created": "2026-12-01T23:35:27Z",
-      "updated": "2026-12-20T21:04:24Z",
+      "updated": "2026-12-20T21:05:15Z",
       "notes": [
         {
           "ts": "2026-12-19T17:46:22Z",
@@ -5317,14 +5309,24 @@
         {
           "ts": "2026-12-20T21:04:24Z",
           "note": "CI run 50678850558"
+        },
+        {
+          "ts": "2026-12-20T21:05:15Z",
+          "note": "merged as 9bf3fdfe46d72ca92a3b7b532676b45e0994d218, human-approved by product owner"
         }
-      ]
+      ],
+      "merge_commit": "9bf3fdfe46d72ca92a3b7b532676b45e0994d218",
+      "human_approval": {
+        "approved": true,
+        "approver": "product owner",
+        "ts": "2026-12-20T21:05:15Z"
+      }
     },
     {
       "id": "PK-123",
       "title": "Gate before first customer audit: full workbook engine suite green on licensed Excel",
       "agent": "qa-engineer",
-      "status": "BACKLOG",
+      "status": "READY",
       "dependencies": [
         "PK-122"
       ],
@@ -5345,7 +5347,7 @@
       "review": null,
       "blocked_by": null,
       "created": "2026-12-20T20:19:16Z",
-      "updated": "2026-12-20T20:19:16Z",
+      "updated": "2026-12-20T21:05:16Z",
       "notes": []
     }
   ]

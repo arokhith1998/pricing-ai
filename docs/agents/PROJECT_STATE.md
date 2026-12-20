@@ -7,7 +7,7 @@
 Objective: Stand up the multi-agent engineering org and prove it on a real task
 Sprint: 2026-08-29 agent-org phase 1
 Active work: 0/4
-Updated: 2026-12-20T21:04:24Z
+Updated: 2026-12-20T21:05:16Z
 
 ## REVIEW
 - **PK-17** Publish a platform census of target accounts  (market-sizing-analyst, PR #62)
@@ -23,13 +23,10 @@ Updated: 2026-12-20T21:04:24Z
 - **PK-89** Hotfix: add stripe and chargebee to the web SOURCE_SYSTEMS union so main's web CI is green  (web-engineer, PR #92)
   - owns: web/src/lib/salesforce-adapter.ts
 
-## APPROVED
-- **PK-122** Workbook outputs the readout template still needs: Out_Credits, top_n_share, method appendix, PivotTable cross-check, cost-unit scale  (data-engineer, PR #107, deps PK-118)
-  - owns: tools/build_audit_workbook.py, gtm/ai-margin-audit-workbook.xlsx, tests/test_audit_workbook_known_answer.py, gtm/ai-margin-audit-workbook-spec.md, gtm/ai-margin-audit-delivery-template.md, gtm/ai-margin-audit-runbook.md, docs/reviews/2026-11-10-audit-first/FOUNDER-DECISIONS.md
-
 ## READY
 - **PK-114** Contact page and pricing footers follow the two sheet tabs: audit-first wording, band only on deal-guidance tiers  (web-engineer, deps PK-112,PK-113)
   - owns: web/src/app/contact/page.tsx, web/src/app/pricing/page.tsx#tier_footers, web/test/contact-page.test.ts
+- **PK-123** Gate before first customer audit: full workbook engine suite green on licensed Excel  (qa-engineer, deps PK-122)
 - **PK-7** Declare openai as a dev-only dependency for the cross-model reviewer  (ai-engineer, deps PK-5)
   - owns: requirements-dev.txt, .env.example, tools/oai_panel.py, tools/oai_panel_pricing_os.py, tools/oai_launch_panel.py
 - **PK-94** Seed the objection inventory with the audit-motion objections, marked predicted  (sales-outreach)
@@ -58,7 +55,6 @@ Updated: 2026-12-20T21:04:24Z
   - owns: web/src/app/prototype, web/test/prototype-audit.test.ts
 - **PK-115** Before-and-after readout: re-measure contribution margin per customer 60 to 90 days after the audit  (backend-engineer, deps PK-99)
   - owns: pricing/margin_compare.py, tests/test_margin_compare.py
-- **PK-123** Gate before first customer audit: full workbook engine suite green on licensed Excel  (qa-engineer, deps PK-122)
 - **PK-13** Reconcile task owns claims with OWNERSHIP.md test-file carve-out  (pk-lead)
 - **PK-16** Copilot hierarchy slices compare every BU and product line to the global 5% fallback instead of the segment-aware reference  (backend-engineer)
 - **PK-2** agentctl creates and removes the git worktree on assign/done  (pk-lead)
@@ -177,6 +173,7 @@ Updated: 2026-12-20T21:04:24Z
 - **PK-12** Close the PK-9 review nits: competitor-watch Terms anchor, stale checklist line, seed-deck credential  (web-engineer, PR #85, deps PK-9)
 - **PK-120** Demo gains the in-development API connection and dashboard scene; 68-second video; F21 follow-on wording  (web-engineer, PR #104)
 - **PK-121** Synthetic-data label shown once in the demo video and once on the page  (web-engineer, PR #105)
+- **PK-122** Workbook outputs the readout template still needs: Out_Credits, top_n_share, method appendix, PivotTable cross-check, cost-unit scale  (data-engineer, PR #107, deps PK-118)
 - **PK-14** Close the asserted-not-computed claims found by the PK-11 audit  (web-engineer, PR #81, deps PK-11)
 - **PK-15** Win model: constrain P(win) to be non-decreasing in discount so guidance never says a smaller discount wins more  (ai-engineer, PR #68)
 - **PK-23** Add source, provenance and contract-structure fields to the canonical deal  (data-engineer, PR #73)

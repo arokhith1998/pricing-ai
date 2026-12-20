@@ -586,3 +586,6 @@
 {"ts": "2026-12-20T21:02:30Z", "event": "status", "task": "PK-122", "agent": "data-engineer", "detail": "IN_PROGRESS -> REVIEW: PR #107"}
 {"ts": "2026-12-20T21:04:23Z", "event": "status", "task": "PK-122", "agent": "data-engineer", "detail": "REVIEW -> QA: review approve"}
 {"ts": "2026-12-20T21:04:24Z", "event": "status", "task": "PK-122", "agent": "data-engineer", "detail": "QA -> APPROVED: CI run 50678850558"}
+{"ts": "2026-12-20T21:05:15Z", "event": "status", "task": "PK-122", "agent": "data-engineer", "detail": "APPROVED -> MERGED: merged as 9bf3fdfe46d72ca92a3b7b532676b45e0994d218, human-approved by product owner"}
+{"ts": "2026-12-20T21:05:16Z", "event": "status", "task": "PK-122", "agent": "data-engineer", "detail": "MERGED -> DONE"}
+{"ts": "2026-12-20T21:05:16Z", "event": "status", "task": "PK-123", "agent": "qa-engineer", "detail": "BACKLOG -> READY"}
