@@ -132,9 +132,12 @@ Day numbers count from Day 0 (validated intake). Skip no day; if a day is blocke
 - Check each file against the data request: columns present, date ranges, currency, tax
   treatment, one row per expected grain. Headers only first, then row counts.
 - **Account ids must be ASCII** (code points up to 127). The build raises an error naming the first id
-  that is not, and writes no workbook. Also read the unit of the cost file from the customer's dictionary
-  (dollars or cents) and set `p_cost_unit_scale` (1 or 0.01) to match; the stated provider and cloud totals fail
-  if it is wrong.
+  that is not, and writes no workbook.
+- **Fill in the cost-unit table** (`Inputs_CostUnits`): one row per vendor in the cost file, unit `dollars` or
+  `cents`, read from the customer's dictionary. `Check!chk_units` fails while any vendor in the cost file has no
+  declared unit, a blank or unknown unit, or two rows. It cannot know that a declared unit is right: a wrong unit
+  shows only against the provider and cloud totals the customer states (`chk_provider_stated`,
+  `chk_cloud_stated`). Ask for those totals on Day 1; without them a wrong unit passes every check.
 - Write a data dictionary tab in the workbook: each column, meaning, as stated by the customer.
 - Test the join through the customer-declared key map (cost key to billing account), never an
   inferred match: do the keys and codes match across billing, cost, and customer list? Count
@@ -278,8 +281,9 @@ Day numbers count from Day 0 (validated intake). Skip no day; if a day is blocke
   dies on this call.
 - **Pre-send, `Check!chk_all` reads TRUE.** Open the `Check` sheet and confirm `chk_all` is TRUE, and that
   `Calc_Book!readout_state` is not `checks_failed`. If `chk_all` is FALSE, find the failing check (every
-  check is listed on the `Check` sheet), fix the cause or log why it is expected, and recalculate. Nothing is sent
-  while it reads FALSE.
+  check is named in `Check!chk_failed`), fix the cause or log why it is expected, and recalculate. Nothing is sent
+  while it reads FALSE. This holds for the refusal readout (no declaration) too: its cost-side checks do not
+  apply and read TRUE, so a revenue-side failure still shows as `checks_failed`.
 - **Advisor sign-off** on the readout before it goes out, with synthetic or fully de-identified
   figures only if a third party reviews (per the close script, no real-data readout goes out
   without sign-off). Confirm the advisor review route is allowed under the NDA.
@@ -323,7 +327,7 @@ supplied, not a forecast, not a recovery promise, their decision.
     we keep your per-customer contribution margin view current on fresh exports, and we
     re-measure at 60 to 90 days so you can see what moved on your own numbers. No credit
     applies from the audit fee on the first two audits." Then stop talking. It is a
-    subscription for a hand-run service, not a software login. Other next steps (help
+    subscription, hand-run on your exports today; API connection and dashboard in development. Other next steps (help
     implementing the packaging, a seat on the design-partner list) remain founder choices.
   - Keep the honest sentence: "The audit is a rear-view mirror on your data. What it cannot tell
     you is how your customers react to a new price."

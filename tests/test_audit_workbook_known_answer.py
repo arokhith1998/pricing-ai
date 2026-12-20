@@ -186,10 +186,18 @@ POOL_RULE = {"pool_id": "shared_storage", "pool_category": "storage", "rule_id":
              "confirmed": True, "confirmed_role": "finance lead", "confirmed_on": date(2026, 12, 1)}
 
 
-def base(billing="billing-cost-plus.csv", fill="cost_plus", pool=False, cost="cost.csv", scale=None) -> B.AuditData:
+VENDORS = ("anthropic", "aws", "openai")      # the vendors in the synthetic cost export
+
+
+def unit_table(unit="dollars", **per_vendor) -> list[dict]:
+    """The cost-unit table: one row per vendor, `unit` for all, overridden per vendor (for example openai="cents")."""
+    return [{"vendor": v, "unit": per_vendor.get(v, unit)} for v in VENDORS]
+
+
+def base(billing="billing-cost-plus.csv", fill="cost_plus", pool=False, cost="cost.csv", units=None) -> B.AuditData:
     d = B.load_synthetic_export(EXPORT, billing=billing, cost=cost, declaration=DECLARATION)
-    if scale is not None:
-        d.params["p_cost_unit_scale"] = scale
+    assert sorted({c["vendor"] for c in d.cost}) == sorted(VENDORS)
+    d.cost_units = units if units is not None else unit_table("dollars")
     key = KEY["accounts"]
     scored_rev = sum(Decimal(v["revenue_total"]) for v in key.values() if v["status"] == "scored")
     scored_rev += sum(Decimal(f[fill]["revenue_total"]) for f in KEY["filler_accounts"].values())
@@ -268,6 +276,9 @@ def planted(pool=False) -> B.AuditData:
     d.cost.append(_cost("pk118_wa", "source_record_id", "-4.00", 1, line="vendor-credit"))
     d.cost.append(_cost("pk118_w*", "source_record_id", "-3.00", 1, line="vendor-credit"))
     d.cost.append(_cost("key_orphan", "api_key_id", "-2.00", 1, line="vendor-credit"))
+    eur = _cost("pk118_qa", "source_record_id", "-1.00", 1, line="vendor-credit")
+    eur["currency"] = "EUR"                      # a credit in a currency that is not the book currency
+    d.cost.append(eur)
     if pool:
         # (C) a ten million dollar pool split 4:1:1. The three remainders are mathematically equal
         # (.6667 of a cent) but carry float noise near 3e-8, so only an exact tie-break by id is right:
@@ -387,7 +398,7 @@ def test_load_dir_without_declaration_args_leaves_the_declaration_false(tmp_path
 @needs_engine
 def test_load_dir_without_declaration_args_takes_the_refusal_branch(tmp_path):
     out = tmp_path / "w.xlsx"
-    B.main(["--load-dir", str(EXPORT), "-o", str(out)])
+    B.main(["--load-dir", str(EXPORT), "--cost-unit", "anthropic=dollars", "--cost-unit", "aws=dollars", "--cost-unit", "openai=dollars", "-o", str(out)])
     bk = run_file("cli_nodecl", out)
     assert bk.cell("decl_received") is False
     assert bk.cell("readout_state") == "cost_basis_not_declared"
@@ -496,19 +507,24 @@ def test_every_text_cell_in_the_template_is_free_of_em_dashes_and_bare_margin():
                     assert "margin" not in bare, (ws.title, text)
 
 
-def test_cost_unit_scale_and_slug_reach_the_workbook_from_the_command_line(tmp_path):
+def test_cost_units_and_slug_reach_the_workbook_from_the_command_line(tmp_path):
     out = tmp_path / "w.xlsx"
-    assert B.main(["--load-dir", str(EXPORT), "--cost", "cost-anthropic-cents.csv", "--cost-unit-scale", "0.01",
-                   "--audit-slug", "audit-test-01", "--audit-date", "2026-12-02", "-o", str(out)]) == 0
+    assert B.main(["--load-dir", str(EXPORT), "--cost", "cost-anthropic-cents.csv", "--cost-unit", "anthropic=cents",
+                   "--cost-unit", "openai=cents", "--audit-slug", "audit-test-01", "--audit-date", "2026-12-02",
+                   "-o", str(out)]) == 0
     wb = openpyxl.load_workbook(out)
+    table = [(r[0].value, r[1].value) for r in wb["Inputs_CostUnits"].iter_rows(min_row=2)]
+    # every vendor in the export is listed; aws was not given, so its unit is blank for the analyst to fill in
+    assert table[:3] == [("anthropic", "cents"), ("aws", None), ("openai", "cents")]
     par = {r[0].value: r[1].value for r in wb["Params"].iter_rows(min_row=2)}
-    assert par["p_cost_unit_scale"] == 0.01 and par["p_top_n"] == 5
+    assert par["p_top_n"] == 5 and "p_cost_unit_scale" not in par
     assert wb["Declaration"]["B8"].value == "audit-test-01" and wb["Declaration"]["B9"].value.date() == date(2026, 12, 2)
-    with pytest.raises(SystemExit):
-        B.main(["--load-dir", str(EXPORT), "--cost-unit-scale", "0", "-o", str(tmp_path / "x.xlsx")])
+    for bad in (["--cost-unit", "anthropic=euros"], ["--cost-unit", "nobody=cents"], ["--cost-unit", "cents"]):
+        with pytest.raises(SystemExit):
+            B.main(["--load-dir", str(EXPORT), *bad, "-o", str(tmp_path / "x.xlsx")])
     empty = tmp_path / "e.xlsx"
     B.build_workbook(empty)
-    assert {r[0].value: r[1].value for r in openpyxl.load_workbook(empty)["Params"].iter_rows(min_row=2)}["p_cost_unit_scale"] == 1
+    assert "Inputs_CostUnits" in openpyxl.load_workbook(empty).sheetnames
 
 
 # --- known answer: shared export -------------------------------------------
@@ -599,8 +615,9 @@ def assert_book_totals(bk: Book) -> None:
     assert close(rv["sub_heavy_1"], 36000) and close(rv["sub_heavy_2"], 60000)
     for name in ("book_recon_ok", "chk_revenue", "chk_cost", "chk_keymap", "chk_keymap_total", "chk_keymap_dest",
                  "chk_headline", "chk_revenue_stated", "chk_provider_stated", "chk_cloud_stated",
-                 "chk_capacity", "chk_idkeys", "chk_pivot", "chk_scale", "chk_credits", "self_f01_ok", "chk_all"):
+                 "chk_capacity", "chk_idkeys", "chk_pivot", "chk_units", "chk_credits", "self_f01_ok", "chk_all"):
         assert bk.cell(name) is True, name
+    assert (bk.cell("chk_failed") or "") == ""
     assert bk.cell("book_recon_gap") == pytest.approx(0, abs=1e-6)
     # pilot figures are not provided when nothing is classified
     assert bk.cell("pilot_share") == "not_provided" and bk.cell("arr_restated") == "not_provided"
@@ -640,6 +657,11 @@ def assert_book_totals(bk: Book) -> None:
     assert close(bk.cell("last3_share"), share(months[-3:]), 0.0001)
     assert bk.cell("storage_shift") > 0 and tr["direction"] == "up"
     assert_readout_outputs(bk)
+    # the method log: sensitivity is live on the F-11 and F-14 rows (no alternative rule is confirmed in this book)
+    sens = dict(zip(bk.col("ml_ref"), bk.col("ml_sensitivity_pct")))
+    assert bk.cell("sens_pct") == "not_provided"
+    assert sens["F-11"] == "not_provided" and sens["F-14"] == "not_provided" and sens["F-12"] == "not_applicable"
+    assert sum(1 for v in bk.col("ml_sensitivity_pct") if v == "not_provided") == 2
 
 
 def _top_n_expected(fill="cost_plus", n=5):
@@ -674,36 +696,94 @@ def test_known_answer_book_totals_exclusions_and_checks():
 
 # --- (AC2) a cost file in cents, read through the cost unit scale -------------------
 
+def _cents(text: str) -> str:
+    """A dollar amount as the cents text a cents export would hold; text that is not a number stays as it is."""
+    try:
+        return str((Decimal(text) * 100).to_integral_value())
+    except Exception:
+        return text
+
+
 @needs_engine
-def test_cents_file_with_scale_reproduces_the_key_to_the_cent():
-    """cost-anthropic-cents.csv holds every amount in cents (the key's unit_scale: factor 100, scale 0.01).
-    With p_cost_unit_scale = 0.01 the whole known answer holds, and every parsed cost row equals the dollar file's."""
+def test_cents_file_with_the_right_table_reproduces_the_key_to_the_cent():
+    """cost-anthropic-cents.csv holds every amount, for every vendor, in cents (the key's unit_scale: factor 100).
+    With every vendor declared as cents the whole known answer holds, and every parsed row equals the dollar file's."""
     us = KEY["unit_scale"]
     assert us["cents_file"] == "cost-anthropic-cents.csv" and us["scale"] == "0.01"
-    bk = run("cents", base(cost=us["cents_file"], scale=float(us["scale"])))
-    assert bk.cell("p_cost_unit_scale") == 0.01
+    bk = run("cents", base(cost=us["cents_file"], units=unit_table("cents")))
     assert_known_answer(bk, "cost_plus")
     assert_book_totals(bk)
     dollars = run("base_cost_plus", base())
     assert len(bk.col("cc_amount")) == 766
     assert all(abs(c - d) <= 1e-9 for c, d in zip(bk.col("cc_amount"), dollars.col("cc_amount")))
-    # the key's own total of every parseable row, in dollars (the answer to "did the scale apply")
     assert close(sum(bk.col("cc_amount")), float(us["parseable_amount_total_dollars"]))
     assert sum(1 for v in bk.col("cc_parses") if v is True) == us["parseable_rows"]
 
 
 @needs_engine
-def test_cents_file_without_the_scale_fails_the_key_and_the_stated_totals():
-    """Mutant: the build ignores p_cost_unit_scale (Fixes(u=False)), which is also exactly what a forgotten parameter
-    (left at 1) computes. Every cost reads 100 times too large: the known answer fails, the customer's stated
-    provider and cloud bills disagree, chk_all is FALSE and the readout state is checks_failed."""
+def test_mixed_export_anthropic_in_cents_other_vendors_in_dollars_reproduces_the_key():
+    """A file where one vendor is in cents and the others in dollars, which one scale per file could not read."""
+    d = base(units=unit_table("dollars", anthropic="cents"))
+    for c in d.cost:
+        if c["vendor"] == "anthropic":
+            c["amount"] = _cents(c["amount"])
+    assert any(c["vendor"] == "aws" and "." in c["amount"] for c in d.cost)       # the others really are dollars
+    bk = run("mixed_units", d)
+    assert_known_answer(bk, "cost_plus")
+    assert_book_totals(bk)
+    assert bk.cell("chk_units") is True
+
+
+@needs_engine
+def test_a_vendor_with_no_declared_unit_fails_the_unit_check_and_the_send_path():
+    d = base(units=[u for u in unit_table("dollars") if u["vendor"] != "aws"])
+    bk = run("missing_vendor", d)
+    assert bk.cell("chk_units") is False
+    assert bk.cell("chk_all") is False and bk.cell("readout_state") == "checks_failed"
+    assert "chk_units" in bk.cell("chk_failed")
+    aws = [a for v, a in zip(bk.col("cost_vendor"), bk.col("cc_amount")) if v == "aws"]
+    assert aws and all(a == 0 for a in aws)             # an undeclared vendor is read as 0, never at a guessed unit
+
+
+@needs_engine
+def test_a_unit_declared_twice_fails_the_unit_check():
+    d = base(units=unit_table("dollars") + [{"vendor": "aws", "unit": "cents"}])
+    bk = run("dup_vendor", d)
+    assert bk.cell("chk_units") is False and "chk_units" in bk.cell("chk_failed")
+
+
+@needs_engine
+def test_a_wrong_unit_is_caught_only_by_the_customers_stated_totals():
+    """What the workbook can and cannot catch. The cents file declared as dollars is a complete, well-formed table, so
+    chk_units cannot know it is wrong. With the customer's stated provider and cloud totals the stated checks fail;
+    without them nothing in the workbook fails (this is the limit, not a bug)."""
     us = KEY["unit_scale"]
-    bk = run("cents_noscale", base(cost=us["cents_file"], scale=float(us["scale"])), B.Fixes(u=False))
+    stated = run("cents_wrong_stated", base(cost=us["cents_file"], units=unit_table("dollars")))
+    assert stated.cell("chk_units") is True
+    assert close(stated.cell("book_valid_cost"), 100 * float(KEY["book_cost"]["amount"]))
+    assert stated.cell("chk_provider_stated") is False and stated.cell("chk_cloud_stated") is False
+    assert stated.cell("chk_all") is False and stated.cell("readout_state") == "checks_failed"
+    assert "chk_provider_stated" in stated.cell("chk_failed")
+    d = base(cost=us["cents_file"], units=unit_table("dollars"))
+    d.recon = {}
+    unstated = run("cents_wrong_unstated", d)
+    assert close(unstated.cell("book_valid_cost"), 100 * float(KEY["book_cost"]["amount"]))      # wrong by 100
+    assert unstated.cell("chk_provider_stated") == "not_stated" and unstated.cell("chk_units") is True
+    assert unstated.cell("chk_all") is True                                                        # and not caught
+
+
+@needs_engine
+def test_cents_file_with_the_table_ignored_fails_the_key():
+    """Mutant: the build ignores the cost-unit table (Fixes(u=False)). Every cost reads 100 times too large: the
+    known answer fails, the stated provider and cloud totals disagree, and the readout state is checks_failed."""
+    us = KEY["unit_scale"]
+    bk = run("cents_noscale", base(cost=us["cents_file"], units=unit_table("cents")), B.Fixes(u=False))
     assert close(bk.cell("book_valid_cost"), 100 * float(KEY["book_cost"]["amount"]))
     with pytest.raises(AssertionError):
         assert_known_answer(bk, "cost_plus")
     assert bk.cell("chk_provider_stated") is False and bk.cell("chk_cloud_stated") is False
     assert bk.cell("chk_all") is False and bk.cell("readout_state") == "checks_failed"
+    assert "chk_provider_stated" in bk.cell("chk_failed") and "chk_cloud_stated" in bk.cell("chk_failed")
 
 
 @needs_engine
@@ -744,6 +824,21 @@ def test_without_declaration_no_account_figure_exists():
     # no account-level figure exists, so the credit is in no account and the top-N share refuses
     assert bk.cell("top_n_share") == "refused"
     assert bk.cell("credits_by_account") == "not attributed to an account: -75.00" and bk.cell("chk_credits") is True
+    # B1: the cost-side checks do not apply without the declaration, so the refusal readout can pass the gate
+    assert bk.cell("chk_keymap_dest") is True and bk.cell("chk_headline") is True
+    assert bk.cell("chk_all") is True and (bk.cell("chk_failed") or "") == ""
+
+
+@needs_engine
+def test_without_declaration_a_revenue_side_failure_is_still_checks_failed():
+    """B1: the state tests chk_all first, so a failure the declaration cannot excuse is not hidden by the refusal."""
+    d = prefix_tie()
+    d.declaration = {}
+    bk = run("nodecl_tie3", d, nkey=3)                      # ids share a 24 character prefix, windows forced to 21
+    assert bk.cell("decl_received") is False
+    assert bk.cell("chk_idkeys") is False and bk.cell("chk_all") is False
+    assert bk.cell("readout_state") == "checks_failed"
+    assert "chk_idkeys" in bk.cell("chk_failed")
 
 
 @needs_engine
@@ -783,7 +878,8 @@ def test_planted_mechanics_hold_with_all_fixes():
     assert planted_failures(p1, pool=False) == []
     # vendor credits by account, in account order, then the part no account owns (AC1)
     assert p1.cell("credits_by_account") == ("sub_hybrid_ok: -75.00; pk118_wa: -4.00; pk118_w*: -3.00; "
-                                             "not attributed to an account: -2.00")
+                                             "not attributed to an account: -2.00; vendor credit rows in another currency, not summed: 1")
+    assert p1.cell("credits_other_rows") == 1
     assert close(p1.cell("credits_total"), -84.0) and close(p1.cell("credits_unattributed"), -2.0)
     assert p1.cell("chk_credits") is True and p1.cell("chk_pivot") is True and p1.cell("book_recon_ok") is True
     # top-N ranks are a permutation of 1..scored, a tie goes to the ascending id (pk118_tie_a before pk118_tie_b)
@@ -814,6 +910,36 @@ def test_raw_row_pivot_catches_the_wildcard_mutant_and_the_send_path_refuses():
     bk = run("p1_nok", planted(), B.Fixes(k=False))
     assert bk.cell("chk_pivot") is False
     assert bk.cell("chk_all") is False and bk.cell("readout_state") == "checks_failed"
+    assert "chk_pivot" in bk.cell("chk_failed")
+
+
+def small_book() -> B.AuditData:
+    """Two accounts, three months each, revenue 1000 a month, direct cost 100 a month (pv_a) and 300 a month (pv_b)."""
+    d = B.AuditData(declaration=dict(DECLARATION), cost_units=[{"vendor": "anthropic", "unit": "dollars"}])
+    for a, c in (("pv_a", "100.00"), ("pv_b", "300.00")):
+        d.revenue += _rev(a, [1, 2, 3])
+        d.cost += [_cost(a, "source_record_id", c, m) for m in (1, 2, 3)]
+    return d
+
+
+@needs_engine
+def test_pivot_alone_catches_cost_placed_in_another_accounts_period():
+    """(S3) A mutant that is not about key matching: cc_period_id ignores the account (Fixes(pid=False)), so pv_a's cost
+    lands in pv_b's period of the same month. Totals are unchanged (every cost dollar is still placed, pv_a's periods
+    are simply unscored), so the reconciliation, the revenue and cost checks and the key-map check all stay TRUE; only
+    the per-account tie of chk_pivot sees that pv_b carries 1,200 where its own raw rows hold 900. (chk_headline also
+    notices, because a per-account negative count differs; that is not asserted either way.)"""
+    good = run("small_ok", small_book())
+    assert good.cell("chk_all") is True and good.cell("chk_pivot") is True
+    ids = good.col("ac_id")
+    assert close(good.col("ac_direct_cost")[ids.index("pv_a")], 300.0) and close(good.col("ac_direct_cost")[ids.index("pv_b")], 900.0)
+    bad = run("small_pid", small_book(), B.Fixes(pid=False))
+    ids = bad.col("ac_id")
+    assert close(bad.col("ac_direct_cost")[ids.index("pv_b")], 1200.0)         # the main path is wrong
+    assert bad.cell("chk_pivot") is False
+    for name in ("book_recon_ok", "chk_revenue", "chk_cost", "chk_keymap"):
+        assert bad.cell(name) is True, name                                    # the checks that cannot see it
+    assert "chk_pivot" in bad.cell("chk_failed") and bad.cell("readout_state") == "checks_failed"
 
 
 @needs_engine
@@ -843,7 +969,7 @@ def anniversary_book(cut: bool = True) -> B.AuditData:
     """A book where EVERY account is billed on the 15th (periods Jan 15 to Feb 14, ...) and the cost export is by
     calendar month. anniv_a also has a cost row cut to each billing period; anniv_b has calendar rows only. A stray
     December 2025 row overlaps no period. Nothing here comes from the shared synthetic export."""
-    d = B.AuditData(declaration=dict(DECLARATION))
+    d = B.AuditData(declaration=dict(DECLARATION), cost_units=unit_table("dollars"))
     for a in ("anniv_a", "anniv_b"):
         for m in range(1, 9):
             ny, nm = (2026, m + 1)
@@ -1033,6 +1159,7 @@ def test_too_few_windows_misplace_the_cent_and_the_workbook_check_says_so():
     assert tie_cents(bk) == {ID_HI: 1}, tie_cents(bk)       # falls back to first appearance
     assert bk.cell("chk_idkeys") is False and bk.cell("chk_all") is False
     assert bk.cell("readout_state") == "checks_failed"      # AC4: one failing check is enough, no circular reference
+    assert "chk_idkeys" in bk.cell("chk_failed")            # S4: the cell names the failing check
     assert [a for a, v in zip(bk.col("rev_account_id"), bk.col("rv_key_bad")) if v is True]
 
 

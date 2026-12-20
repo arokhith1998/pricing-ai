@@ -176,7 +176,6 @@ if not stated).
 | `p_breakeven_min_periods` | 3 | count | aligned periods per account for break-even |
 | `p_near_headroom` | 1.25 | ratio | break-even usage over current usage below which a break-even account is near break-even. Judgement, set with the customer |
 | `p_band_thin_max` | 0.30 | ratio | result as a share of revenue at or below which a non-negative account is "thin". Judgement, set with the customer |
-| `p_cost_unit_scale` | 1 | ratio | multiplies every cost amount: 1 for a cost file in dollars, 0.01 for a file in cents (the synthetic `cost-anthropic-cents.csv`). One scale for the whole file; a per-vendor scale is not built because the cents file has one unit for every vendor. Read it from the customer's dictionary at Day 1 |
 | `p_top_n` | 5 | count | accounts in the top-customer concentration figure (F-18); capped at the scored accounts. Judgement, set with the customer |
 | `p_recon_tolerance` | set at Day 1 | ratio | tolerance for the customer's stated totals (F-10). The internal cost reconciliation (F-08) is separate: half a cent per allocated pool-month, exactly zero when no pool is allocated |
 
@@ -318,12 +317,15 @@ checks and the tests read. Every formula body is in section 5.
 | `n_u`, `usage_p50`, `usage_p90`, `usage_p99`, `usage_p99_multiple` | `Calc_Book` | F-12 |
 | `neg_count`, `neg_shortfall`, `neg_share_of_accounts`, `neg_share_of_revenue`, `neg_share_of_cost` | `Calc_Book` | F-14 |
 | `st_n`, `conversion_rate` | `Calc_Book` | F-15, F-16 |
+| `cu_vendor`, `cu_unit`, `cu_factor`, `cu_dup` | `Inputs_CostUnits` | the cost-unit table: one row per vendor in the cost export, unit `dollars` or `cents` (the analyst types these two), factor 1 or 0.01, a vendor listed twice (S1, F-02) |
+| `cc_unit_ix`, `cc_factor`, `cc_unit_ok` | `Calc_Cost` | the cost row's vendor row in the unit table, its factor (0 when undeclared), and whether it has one |
+| `credits_other_rows` | `Calc_Book` | vendor credit rows in a currency other than the book currency, counted and not summed (F-18) |
 | `audit_slug`, `audit_date` | `Declaration` | method-log slug (no customer name) and audit date, entered by hand |
 | `ac_credit_n`, `ac_credit_seq`, `ac_sort`, `ac_top_rank` | `Calc_Account` | vendor-credit rows and running count; tie-break order; top-N rank (F-18) |
 | `oc_idx`, `oc_ix`, `oc_account`, `oc_code`, `oc_rows`, `oc_amount`, `oc_line` | `Out_Credits` | one row per account with vendor credits (F-18) |
 | `top_n`, `top_n_share`, `credits_total`, `credits_rows`, `credits_unattributed`, `credits_by_account`, `keymap_entries`, `alloc_confirmed_n` | `Calc_Book` | readout outputs (F-18) |
 | `ml_id`, `ml_ref`, `ml_date_slug`, `ml_step`, `ml_rule`, `ml_formula`, `ml_inputs`, `ml_judgement`, `ml_alternative`, `ml_sensitivity_pct`, `ml_basis_label` | `Out_MethodLog` | the method log, one row per formula and threshold (F-18) |
-| `pv_rev_ix`, `pv_rev_amt`, `pv_cost_ix`, `pv_cost_amt`, `pv_rev`, `pv_direct`, `pv_ok`, `chk_pivot`, `chk_scale`, `chk_credits` | `Check` | raw-row pivot and the other PK-122 checks (F-10) |
+| `pv_rev_ix`, `pv_rev_amt`, `pv_cost_ix`, `pv_cost_amt`, `pv_rev`, `pv_direct`, `pv_ok`, `chk_pivot`, `chk_units`, `chk_credits`, `chk_failed`, `ck_factor` | `Check` | raw-row pivot and the other PK-122 checks (F-10) |
 
 
 ## 5. Formulas
@@ -445,12 +447,14 @@ that restores the original construction and must fail that row.
   both `--declared-on` and `--declared-role`.
 - The `Selftest` sheet holds the ten F-01 rows through the same formula; `self_f01_ok` must be TRUE.
 - **Built in PK-122 (each also in the PR body).** `Out_Credits` and `credits_by_account`; `top_n` and `top_n_share`;
-  the `Out_MethodLog` sheet; the raw-row pivot cross-check `chk_pivot`; the cost unit scale `p_cost_unit_scale`;
+  the `Out_MethodLog` sheet; the raw-row pivot cross-check `chk_pivot`; the per-vendor cost-unit table (`Inputs_CostUnits`, `chk_units`);
   `chk_all` on the send path (`readout_state` reads `checks_failed` when `chk_all` is FALSE). F-18 below has the
   formula bodies and the table that maps each template slot to its named range. Spec deviations: the PivotTable
   the spec promised on Day 12 is replaced by `chk_pivot` (an independent formula path, F-10), because openpyxl
   cannot write a PivotTable that both Excel and LibreOffice recalculate; and `cc_amount` and `ck_amt` multiply by
-  `p_cost_unit_scale` and round to 10 decimals, so a file in cents is read to the cent.
+  the vendor's factor from the cost-unit table and round to 10 decimals, so a file in cents is read to the cent. The
+  unit is per vendor, not per file, because a mixed export (one vendor in cents, another in dollars) has no single
+  scale; a vendor with no declared unit reads as 0 and fails `chk_units`, so nothing is read at a guessed unit.
 
 ### F-00 Account to customer code (presentation only, Day 2)
 
@@ -514,7 +518,12 @@ cc_month = IFERROR(DATE(YEAR(@cost_start),MONTH(@cost_start),1),0)
 cc_one_month = IFERROR(DATE(YEAR(@cost_end),MONTH(@cost_end),1)=@cc_month,FALSE)
 cc_in_period = COUNTIFS(bp_start,"<="&@cost_end,bp_end,">="&@cost_start)>0
 cc_parses = AND(@cost_amount<>"",ISERROR(SEARCH(",",@cost_amount)),ISERROR(SEARCH("$",@cost_amount)),ISNUMBER(VALUE(@cost_amount)))
-cc_amount = IF(@cc_parses,ROUND(VALUE(@cost_amount)*p_cost_unit_scale,10),0)
+cu_factor = IF(@cu_unit="dollars",1,IF(@cu_unit="cents",0.01,""))
+cu_dup = AND(@cu_vendor<>"",SUMPRODUCT(--EXACT(cu_vendor,@cu_vendor))>1)
+cc_unit_ix = IFERROR(MATCH(TRUE,EXACT(cu_vendor,@cost_vendor),0),0)    (single-cell array formula)
+cc_factor = IF(@cc_unit_ix=0,0,IF(ISNUMBER(INDEX(cu_factor,@cc_unit_ix)),INDEX(cu_factor,@cc_unit_ix),0))
+cc_unit_ok = @cc_factor>0
+cc_amount = IF(@cc_parses,ROUND(VALUE(@cost_amount)*@cc_factor,10),0)
 cc_idkey = @cost_vendor&"|"&@cost_category&"|"&@cost_line&"|"&@customer_key&"|"&@customer_key_type&"|"&@cost_start&"|"&@cost_end&"|"&@cc_cur
 cc_rowkey = @cc_idkey&"|"&TEXT(@cc_amount,"0.0000000000")
 cc_idgrp = IFERROR(MATCH(TRUE,EXACT(cc_idkey,@cc_idkey),0),0)    (single-cell array formula)
@@ -531,6 +540,11 @@ ac_vendor_credits = SUMIFS(cc_amount,cc_hy_flag,"cost_negative_amount",cc_cur,bo
   Negative cost lines (vendor credits) are excluded as `cost_negative_amount` until the customer confirms
   credits are in scope. They are disclosed by account in `ac_vendor_credits` (M5) and listed in `Out_Credits` (F-18). Excluded credits
   would raise an account's result if included.
+  **Cost units (S1).** The amount is multiplied by its vendor's factor from the cost-unit table `Inputs_CostUnits`
+  (`cu_vendor`, `cu_unit` typed by the analyst from the customer's dictionary; `cu_factor` is 1 for `dollars`, 0.01 for
+  `cents`). Vendor names are matched exactly and case-sensitively. A vendor with no row, a blank or unknown unit reads
+  as factor 0 (the amount reads 0, never a guess), and `chk_units` (F-10) fails; so does a vendor listed twice
+  (`cu_dup`). `cc_amount` rounds to 10 decimals so a cents file reads to the cent.
 - **Judgement call:** credits out of scope; alternative considered: netting credits against cost,
   rejected for v1.
 - **Candidate software function:** `clean_cost_rows` (proposed here, planned, PK-102; PK-101 owns the
@@ -804,7 +818,7 @@ book_recon_ok = ROUND(book_recon_gap,2)=0
 book_unalloc_share = IF(book_valid_cost=0,"",book_unalloc_cost/book_valid_cost)
 book_alloc_share = IF(book_valid_cost=0,"",book_placed_alloc/book_valid_cost)
 book_attr_coverage = IF(book_valid_cost=0,"",(book_placed_direct+book_placed_alloc)/book_valid_cost)
-readout_state = IF(NOT(decl_received),"cost_basis_not_declared",IF(NOT(chk_all),"checks_failed",IF(book_unalloc_share>p_unalloc_cap,"upper_bound","ready")))
+readout_state = IF(NOT(chk_all),"checks_failed",IF(NOT(decl_received),"cost_basis_not_declared",IF(book_unalloc_share>p_unalloc_cap,"upper_bound","ready")))
 ```
 
   The one reconciliation tolerance is half a cent per allocated pool-month (the pool total is rounded to
@@ -815,8 +829,10 @@ readout_state = IF(NOT(decl_received),"cost_basis_not_declared",IF(NOT(chk_all),
   `cc_unalloc_reason`, with `pool_cost_period_not_monthly` shown as its own reason. The disclosure block
   prints the lines separately: placed direct, placed allocated, unallocated, excluded.
   The stated-totals tolerance `p_recon_tolerance` (F-10) is a different test, on the customer's own
-  numbers. **Send path:** `readout_state` reads `checks_failed` whenever `chk_all` (F-10) is FALSE, after the
-  declaration test and before the upper-bound test. `chk_all` does not depend on `readout_state`, so there is no
+  numbers. **Send path:** `readout_state` reads `checks_failed` whenever `chk_all` (F-10) is FALSE. It is tested
+  first, before the declaration test, so a failure the declaration cannot excuse (an id-key, revenue or unit failure)
+  is not hidden by the refusal readout; the cost-side checks that cannot apply without the declaration
+  (`chk_keymap_dest`, `chk_headline`) read TRUE in that state, so the refusal readout can pass the gate. `chk_all` does not depend on `readout_state`, so there is no
   circular reference. A book in `checks_failed` is not sent. `chk_all` is wrapped in `IFERROR(..., FALSE)`, so a check that cannot be
   computed (an error value) reads as failed and the state is still `checks_failed`, not an error.
 - **Judgement call:** the 20 percent cap is a policy starting point (F12). Alternative considered:
@@ -895,18 +911,19 @@ ck_rev = SUMPRODUCT((rv_acct_ix=@ck_ix)*(rev_line_type<>"one_time")*(rev_line_ty
 ck_cost = SUMPRODUCT((cc_acct_ix=@ck_ix)*(cc_class="in_customer_period")*(cc_attribution="direct")*cc_amount)+SUMIFS(al_placed_amount,al_acct_ix,@ck_ix)
 ck_neg = @ck_cost>@ck_rev
 ck_in_map = AND(@customer_key<>"",OR(SUMPRODUCT(EXACT(map_customer_key_type,@customer_key_type)*EXACT(map_customer_key,@customer_key))>0,AND(@customer_key_type="source_record_id",SUMPRODUCT(--EXACT(rev_account_id,@customer_key))>0)))    (single-cell array formula)
-ck_amt = IF(ISERROR(SEARCH(",",@cost_amount))*ISERROR(SEARCH("$",@cost_amount)),IFERROR(ROUND(VALUE(@cost_amount)*p_cost_unit_scale,10),0),0)
+ck_factor = IFERROR(INDEX(cu_factor,MATCH(TRUE,EXACT(cu_vendor,@cost_vendor),0)),0)    (single-cell array formula)
+ck_amt = IF(ISERROR(SEARCH(",",@cost_amount))*ISERROR(SEARCH("$",@cost_amount)),IFERROR(ROUND(VALUE(@cost_amount)*@ck_factor,10),0),0)
 ck_acct = IF(@customer_key_type="source_record_id",@customer_key,IFERROR(INDEX(map_source_record_id,MATCH(1,EXACT(map_customer_key_type,@customer_key_type)*EXACT(map_customer_key,@customer_key),0)),""))    (single-cell array formula)
 ck_no_billing = AND(@ck_in_map,SUMPRODUCT(--EXACT(rev_account_id,@ck_acct))=0)    (single-cell array formula)
 ck_mapped_total = SUMPRODUCT(ck_in_map*ck_amt)
 ck_mapped_placed = SUM(bp_direct_cost)
 ck_mapped_not_placed = SUMPRODUCT(ck_in_map*(cc_class<>"in_customer_period")*ck_amt)
 chk_keymap_total = ABS(ck_mapped_total-(ck_mapped_placed+ck_mapped_not_placed))<=0.005
-chk_keymap_dest = SUMPRODUCT(ck_in_map*(cc_class="unallocated")*(1-ck_no_billing)*ck_amt)=0
+chk_keymap_dest = IF(NOT(decl_received),TRUE,SUMPRODUCT(ck_in_map*(cc_class="unallocated")*(1-ck_no_billing)*ck_amt)=0)
 chk_keymap = AND(chk_keymap_total,chk_keymap_dest)
 chk_revenue = ABS(SUM(ck_rev)-SUMIFS(bp_revenue,bp_aligned,TRUE))<=0.005
 chk_cost = ABS(SUM(ck_cost)-SUMIFS(bp_attributed_cost,bp_aligned,TRUE))<=0.005
-chk_headline = AND(SUMPRODUCT(--ck_neg)=neg_count,SUMPRODUCT(ck_neg*(ck_cost-ck_rev))=neg_shortfall)
+chk_headline = IF(NOT(decl_received),TRUE,AND(SUMPRODUCT(--ck_neg)=neg_count,SUMPRODUCT(ck_neg*(ck_cost-ck_rev))=neg_shortfall))
 chk_revenue_stated = IF(recon_revenue_stated="","not_stated",ABS(SUMIFS(bp_invoiced,bp_currency,book_currency,bp_billing_ok,TRUE)-recon_revenue_stated)<=p_recon_tolerance*recon_revenue_stated)
 chk_provider_stated = IF(recon_provider_bill="","not_stated",ABS(SUMIFS(cc_amount,cc_hy_ok,TRUE,cc_cur,book_currency,cost_category,"inference")-recon_provider_bill)<=p_recon_tolerance*recon_provider_bill)
 chk_cloud_stated = IF(recon_cloud_bill="","not_stated",ABS(SUMIFS(cc_amount,cc_hy_ok,TRUE,cc_cur,book_currency,cost_category,"<>inference")-recon_cloud_bill)<=p_recon_tolerance*recon_cloud_bill)
@@ -920,9 +937,10 @@ pv_rev = SUMIFS(pv_rev_amt,pv_rev_ix,@ck_ix)
 pv_direct = SUMIFS(pv_cost_amt,pv_cost_ix,@ck_ix)
 pv_ok = AND(ABS(@pv_rev-@ac_revenue)<=0.005,ABS(@pv_direct-@ac_direct_cost)<=0.005)
 chk_pivot = AND(COUNTIF(pv_ok,TRUE)=ROWS(pv_ok),ABS(SUM(pv_rev)-book_revenue)<=0.005,ABS(SUM(pv_direct)-SUMIFS(ac_direct_cost,ac_periods,">0"))<=0.005)
-chk_scale = AND(ISNUMBER(p_cost_unit_scale),p_cost_unit_scale>0)
 chk_credits = ABS(SUM(oc_amount)+credits_unattributed-credits_total)<=0.005
-chk_all = IFERROR(AND(book_recon_ok,chk_revenue,chk_cost,chk_keymap,chk_headline,chk_capacity,chk_idkeys,self_f01_ok,chk_pivot,chk_scale,chk_credits,OR(chk_revenue_stated="not_stated",chk_revenue_stated),OR(chk_provider_stated="not_stated",chk_provider_stated),OR(chk_cloud_stated="not_stated",chk_cloud_stated)),FALSE)
+chk_units = AND(COUNTIF(cc_unit_ok,TRUE)=ROWS(cc_unit_ok),COUNTIF(cu_dup,TRUE)=0)
+chk_all = IFERROR(AND(book_recon_ok=TRUE,chk_revenue=TRUE,chk_cost=TRUE,chk_keymap=TRUE,chk_headline=TRUE,chk_capacity=TRUE,chk_idkeys=TRUE,self_f01_ok=TRUE,chk_pivot=TRUE,chk_units=TRUE,chk_credits=TRUE,OR(chk_revenue_stated="not_stated",chk_revenue_stated=TRUE),OR(chk_provider_stated="not_stated",chk_provider_stated=TRUE),OR(chk_cloud_stated="not_stated",chk_cloud_stated=TRUE)),FALSE)
+chk_failed = TEXTJOIN(", ",TRUE,IF(IFERROR(book_recon_ok=TRUE,FALSE),"","book_recon_ok"),IF(IFERROR(chk_revenue=TRUE,FALSE),"","chk_revenue"),IF(IFERROR(chk_cost=TRUE,FALSE),"","chk_cost"),IF(IFERROR(chk_keymap=TRUE,FALSE),"","chk_keymap"),IF(IFERROR(chk_headline=TRUE,FALSE),"","chk_headline"),IF(IFERROR(chk_capacity=TRUE,FALSE),"","chk_capacity"),IF(IFERROR(chk_idkeys=TRUE,FALSE),"","chk_idkeys"),IF(IFERROR(self_f01_ok=TRUE,FALSE),"","self_f01_ok"),IF(IFERROR(chk_pivot=TRUE,FALSE),"","chk_pivot"),IF(IFERROR(chk_units=TRUE,FALSE),"","chk_units"),IF(IFERROR(chk_credits=TRUE,FALSE),"","chk_credits"),IF(IFERROR(OR(chk_revenue_stated="not_stated",chk_revenue_stated=TRUE),FALSE),"","chk_revenue_stated"),IF(IFERROR(OR(chk_provider_stated="not_stated",chk_provider_stated=TRUE),FALSE),"","chk_provider_stated"),IF(IFERROR(OR(chk_cloud_stated="not_stated",chk_cloud_stated=TRUE),FALSE),"","chk_cloud_stated"))
 ```
 
   `recon_revenue_stated`, `recon_provider_bill` and `recon_cloud_bill` are `Inputs_Recon` cells, tested
@@ -933,21 +951,36 @@ chk_all = IFERROR(AND(book_recon_ok,chk_revenue,chk_cost,chk_keymap,chk_headline
   TRUE. `chk_keymap_total`: cost whose key is in the declared key map equals mapped cost placed plus
   mapped cost not placed (excluded or unallocated, listed by reason). `chk_keymap_dest`: no mapped cost
   whose account has billing rows (by the inputs-only test `ck_no_billing`) sits in the unallocated class,
-  so keyed cost wrongly sent to unallocated fails it. A mapped key that maps to two accounts, or a
-  workbook without the declaration, also fails it, which is intended (the map is refused).
+  so keyed cost wrongly sent to unallocated fails it. A mapped key that maps to two accounts also fails it
+  (the map is refused). Without the declaration no cost is attributed and every mapped row is unallocated by
+  design, so `chk_keymap_dest` and `chk_headline` read TRUE (not applicable) when `decl_received` is FALSE.
   **Raw-row pivot (PK-122), `chk_pivot`.** A real PivotTable cannot be generated portably: openpyxl cannot write one,
   so the build cannot generate one for both engines to recalculate in CI. Instead the pivot is an
   independent formula path over the raw rows. Each raw revenue row (`pv_rev_ix`, `pv_rev_amt`) and each raw cost row
   (`pv_cost_ix`, `pv_cost_amt`) finds its own account with an exact match on the raw text, never through
   `rv_acct_ix`, `cc_acct_ix` or `cc_class`, takes its amount from the raw cells (`rev_invoiced_amount`, `ck_amt`),
-  and is placed by its raw dates against the aligned periods. `bp_aligned`, `rv_keep` and `cc_hy_ok` are used only
-  as filters. `pv_rev` and `pv_direct` are the per-account sums (SUMIFS over the pivot rows), `pv_ok` ties each to
+  and is placed by its raw dates against the aligned periods. **Shared inputs, stated plainly:** the pivot is
+  not independent of the cost hygiene (`cc_hy_ok`), the revenue duplicate collapse (`rv_keep`), the alignment of
+  periods (`bp_aligned`, `bp_acct_ix`) or the period list; it uses them as filters. The unit factor is looked up
+  again (`ck_factor`) from the same cost-unit table, so a wrong table is not caught by it either. What it re-derives
+  independently is the account of each raw row (exact match on the raw text), the amount, and the placement of a
+  cost row by its dates. **The revenue side duplicates `chk_revenue`** (same filters, same account grain; the one
+  difference is the account match), and gives no more assurance than it does; no second revenue dedup is built. The cost side is the new assurance: `chk_cost` and `book_recon_ok` compare totals, the pivot compares
+  per account. `pv_rev` and `pv_direct` are the per-account sums (SUMIFS over the pivot rows), `pv_ok` ties each to
   `ac_revenue` and `ac_direct_cost`, and `chk_pivot` also ties the totals to `book_revenue` and the scored direct
   cost. It does not recompute allocated cost; that is covered by `book_recon_ok`. It can fail, and does under the
   wildcard mutant (test `test_raw_row_pivot_catches_the_wildcard_mutant_and_the_send_path_refuses`), where the main
-  path merges twin accounts that the pivot keeps apart. `chk_scale` and `chk_credits` are in `chk_all` too: the
-  cost unit scale is a number above zero, and the credits listed by account plus the unattributed part equal the
-  credits total (F-18). The headline equals the sheet two ways: `chk_headline` and `chk_pivot`.
+  path merges twin accounts that the pivot keeps apart. A mutant that only the pivot sees is in the tests (`Fixes(pid=False)`, `cc_period_id` ignores the account: cost
+  lands in another account's period, every total still reconciles, and only the per-account tie fails).
+  `chk_units` and `chk_credits` are in `chk_all` too: every cost row has a vendor with a declared unit and no vendor is
+  declared twice, and the credits listed by account plus the unattributed part equal the credits total (F-18).
+  **Every `chk_all` member is written `x=TRUE`** (the stated-total checks as `OR(x="not_stated",x=TRUE)`), so a text
+  value can never pass `AND`, and `chk_all` is wrapped in `IFERROR(...,FALSE)`. `chk_failed` on `Check` is the list
+  of the names of the members that are not TRUE or cannot be computed, empty when `chk_all` is TRUE. **What the unit
+  check can and cannot catch:** it catches a vendor with no declared unit, a blank or unknown unit and a vendor
+  declared twice. It cannot know a declared unit is right. A wrong unit shows only against the customer's stated
+  provider or cloud totals (`chk_provider_stated`, `chk_cloud_stated`); without stated totals a well-formed wrong
+  table passes every check (test `test_a_wrong_unit_is_caught_only_by_the_customers_stated_totals`). The headline equals the sheet two ways: `chk_headline` and `chk_pivot`.
 - **Candidate software function:** `reconcile_totals` (proposed here, planned, PK-102; also the PK-103
   known-answer test target). Basis label `declared_cost` for cost checks, `revenue-only` for revenue checks.
 
@@ -1214,7 +1247,8 @@ reprice_change_1 = @ac_reprice_1-@ac_revenue_today
 
 - **Rule in words:** three outputs the delivery template needs from the workbook. (1) Vendor credits (negative
   cost lines, left out of cost by F-02) are listed by account, with the part no account owns as its own item, and
-  tie to the credits total (`chk_credits`). (2) The share of attributed cost held by the top N scored accounts, ranked
+  tie to the credits total (`chk_credits`). Credit rows in a currency other than the book currency are not summed
+  (rule 5) and are not dropped: `credits_other_rows` counts them and `credits_by_account` says so. (2) The share of attributed cost held by the top N scored accounts, ranked
   by attributed cost over the window, ties by account code ascending (the same order as F-05); stated only with
   `p_min_accounts` scored accounts, refused without the declaration. (3) The method log, one row per formula and
   threshold, with the formula bodies printed from this spec.
@@ -1235,7 +1269,8 @@ oc_line = IF(@oc_ix=0,"",@oc_code&": "&TEXT(@oc_amount,"#,##0.00"))
 credits_total = SUMIFS(cc_amount,cc_hy_flag,"cost_negative_amount",cc_cur,book_currency)
 credits_rows = COUNTIFS(cc_hy_flag,"cost_negative_amount",cc_cur,book_currency)
 credits_unattributed = SUMIFS(cc_amount,cc_hy_flag,"cost_negative_amount",cc_cur,book_currency,cc_acct_ix,0)
-credits_by_account = IF(credits_rows=0,"none",TEXTJOIN("; ",TRUE,oc_line,IF(credits_unattributed<>0,"not attributed to an account: "&TEXT(credits_unattributed,"#,##0.00"),"")))
+credits_other_rows = COUNTIFS(cc_hy_flag,"cost_negative_amount",cc_cur,"<>"&book_currency)
+credits_by_account = IF(AND(credits_rows=0,credits_other_rows=0),"none",TEXTJOIN("; ",TRUE,oc_line,IF(credits_unattributed<>0,"not attributed to an account: "&TEXT(credits_unattributed,"#,##0.00"),""),IF(credits_other_rows>0,"vendor credit rows in another currency, not summed: "&credits_other_rows,"")))
 top_n = MIN(p_top_n,book_scored)
 top_n_share = IF(NOT(decl_received),"refused",IF(AND(book_scored>=p_min_accounts,book_attributed_cost>0),SUMPRODUCT((ac_periods>0)*(ac_top_rank<=top_n)*ac_attributed_cost)/book_attributed_cost,"not_provided"))
 keymap_entries = SUMPRODUCT(--(map_customer_key<>""))
@@ -1244,7 +1279,7 @@ ml_date_slug = IF(audit_slug="","slug_not_entered",IF(audit_date="","",TEXT(audi
 ml_sensitivity_pct = IF(OR(@ml_ref="F-11",@ml_ref="F-14"),sens_pct,"not_applicable")
 ```
 
-  `Out_MethodLog` has one row per formula F-00 to F-16 and F-18 and one per threshold (`p_cost_unit_scale`,
+  `Out_MethodLog` has one row per formula F-00 to F-16 and F-18 and one per threshold (the cost-unit table,
   `p_band_thin_max`, `p_unalloc_cap`, `p_alloc_caution`, `p_min_accounts`, `p_top_n`). Its columns are the runbook's
   method-log fields that the appendix prints; Time taken, Candidate software function and Failure or surprise stay in
   the repo log, as the template says. `ml_formula` prints each formula's body as this spec writes it (generated from
@@ -1308,8 +1343,8 @@ ml_sensitivity_pct = IF(OR(@ml_ref="F-11",@ml_ref="F-14"),sens_pct,"not_applicab
   this list, the F-01 self-test, the raw-row pivot, the cost unit scale and the vendor-credit tie-out.
 - The headline equals the spreadsheet, computed two ways (`chk_headline`, and the raw-row pivot `chk_pivot`).
 - `book_recon_ok`, `chk_revenue`, `chk_cost` and `chk_keymap` are TRUE, and each stated-total check that
-  applies is TRUE or its gap is explained. Exception: when `decl_received` is FALSE, `chk_keymap_dest`
-  fails by design and the readout is the refusal branch, so `chk_keymap` is not required for that send.
+  applies is TRUE or its gap is explained. When `decl_received` is FALSE the cost-side checks
+  `chk_keymap_dest` and `chk_headline` are not applicable and read TRUE, so the refusal readout passes the same gate.
   (`ck_acct` takes the first map match without `map_valid`; an invalid map already fails
   `chk_keymap_total`.)
 - If `decl_received` is FALSE the readout is the refusal branch of the template, with no account-level
