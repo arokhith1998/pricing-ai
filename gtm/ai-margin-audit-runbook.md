@@ -138,6 +138,8 @@ Day numbers count from Day 0 (validated intake). Skip no day; if a day is blocke
   declared unit, a blank or unknown unit, or two rows. It cannot know that a declared unit is right: a wrong unit
   shows only against the provider and cloud totals the customer states (`chk_provider_stated`,
   `chk_cloud_stated`). Ask for those totals on Day 1; without them a wrong unit passes every check.
+- **A cost row with a blank vendor must be fixed in the export.** A blank vendor matches the unit table's spare
+  blank rows, which have no unit, so `chk_units` fails until the vendor is filled in at the source.
 - Write a data dictionary tab in the workbook: each column, meaning, as stated by the customer.
 - Test the join through the customer-declared key map (cost key to billing account), never an
   inferred match: do the keys and codes match across billing, cost, and customer list? Count
@@ -281,7 +283,7 @@ Day numbers count from Day 0 (validated intake). Skip no day; if a day is blocke
   dies on this call.
 - **Pre-send, `Check!chk_all` reads TRUE.** Open the `Check` sheet and confirm `chk_all` is TRUE, and that
   `Calc_Book!readout_state` is not `checks_failed`. If `chk_all` is FALSE, find the failing check (every
-  check is named in `Check!chk_failed`), fix the cause or log why it is expected, and recalculate. Nothing is sent
+  check is named in `Check!chk_failed`), fix the cause and recalculate. Nothing is sent
   while it reads FALSE. This holds for the refusal readout (no declaration) too: its cost-side checks do not
   apply and read TRUE, so a revenue-side failure still shows as `checks_failed`.
 - **Advisor sign-off** on the readout before it goes out, with synthetic or fully de-identified

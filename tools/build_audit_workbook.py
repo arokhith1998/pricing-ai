@@ -978,7 +978,7 @@ def check_cells():
         C("ck_mapped_not_placed", 'SUMPRODUCT(ck_in_map*(cc_class<>"in_customer_period")*ck_amt)', MONEY_FMT),
         C("chk_keymap_total", "ABS(ck_mapped_total-(ck_mapped_placed+ck_mapped_not_placed))<=0.005"),
         C("chk_keymap_dest", 'IF(NOT(decl_received),TRUE,SUMPRODUCT(ck_in_map*(cc_class="unallocated")*(1-ck_no_billing)*ck_amt)=0)'),
-        C("chk_keymap", "AND(chk_keymap_total,chk_keymap_dest)"),
+        C("chk_keymap", "AND(chk_keymap_total=TRUE,chk_keymap_dest=TRUE)"),
         C("chk_revenue", 'ABS(SUM(ck_rev)-SUMIFS(bp_revenue,bp_aligned,TRUE))<=0.005'),
         C("chk_cost", 'ABS(SUM(ck_cost)-SUMIFS(bp_attributed_cost,bp_aligned,TRUE))<=0.005'),
         C("chk_headline", "IF(NOT(decl_received),TRUE,AND(SUMPRODUCT(--ck_neg)=neg_count,SUMPRODUCT(ck_neg*(ck_cost-ck_rev))=neg_shortfall))"),
@@ -1437,6 +1437,8 @@ def main(argv=None) -> int:
             vendor, _, unit = spec_.rpartition("=")
             if not vendor or unit not in ("dollars", "cents"):
                 ap.error(f"--cost-unit {spec_!r}: expected VENDOR=dollars or VENDOR=cents")
+            if vendor in units:
+                ap.error(f"--cost-unit given twice for vendor {vendor!r}; give each vendor once")
             units[vendor] = unit
         vendors = sorted({c["vendor"] for c in data.cost})
         unknown = sorted(set(units) - set(vendors))

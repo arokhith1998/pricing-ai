@@ -920,7 +920,7 @@ ck_mapped_placed = SUM(bp_direct_cost)
 ck_mapped_not_placed = SUMPRODUCT(ck_in_map*(cc_class<>"in_customer_period")*ck_amt)
 chk_keymap_total = ABS(ck_mapped_total-(ck_mapped_placed+ck_mapped_not_placed))<=0.005
 chk_keymap_dest = IF(NOT(decl_received),TRUE,SUMPRODUCT(ck_in_map*(cc_class="unallocated")*(1-ck_no_billing)*ck_amt)=0)
-chk_keymap = AND(chk_keymap_total,chk_keymap_dest)
+chk_keymap = AND(chk_keymap_total=TRUE,chk_keymap_dest=TRUE)
 chk_revenue = ABS(SUM(ck_rev)-SUMIFS(bp_revenue,bp_aligned,TRUE))<=0.005
 chk_cost = ABS(SUM(ck_cost)-SUMIFS(bp_attributed_cost,bp_aligned,TRUE))<=0.005
 chk_headline = IF(NOT(decl_received),TRUE,AND(SUMPRODUCT(--ck_neg)=neg_count,SUMPRODUCT(ck_neg*(ck_cost-ck_rev))=neg_shortfall))
@@ -971,7 +971,8 @@ chk_failed = TEXTJOIN(", ",TRUE,IF(IFERROR(book_recon_ok=TRUE,FALSE),"","book_re
   cost. It does not recompute allocated cost; that is covered by `book_recon_ok`. It can fail, and does under the
   wildcard mutant (test `test_raw_row_pivot_catches_the_wildcard_mutant_and_the_send_path_refuses`), where the main
   path merges twin accounts that the pivot keeps apart. A mutant that only the pivot sees is in the tests (`Fixes(pid=False)`, `cc_period_id` ignores the account: cost
-  lands in another account's period, every total still reconciles, and only the per-account tie fails).
+  of the one month two accounts share lands in the other account's period, every total still reconciles, every other
+  `chk_all` member stays TRUE including `chk_headline`, and only the per-account tie fails).
   `chk_units` and `chk_credits` are in `chk_all` too: every cost row has a vendor with a declared unit and no vendor is
   declared twice, and the credits listed by account plus the unattributed part equal the credits total (F-18).
   **Every `chk_all` member is written `x=TRUE`** (the stated-total checks as `OR(x="not_stated",x=TRUE)`), so a text

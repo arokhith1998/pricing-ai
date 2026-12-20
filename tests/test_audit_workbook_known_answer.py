@@ -519,7 +519,8 @@ def test_cost_units_and_slug_reach_the_workbook_from_the_command_line(tmp_path):
     par = {r[0].value: r[1].value for r in wb["Params"].iter_rows(min_row=2)}
     assert par["p_top_n"] == 5 and "p_cost_unit_scale" not in par
     assert wb["Declaration"]["B8"].value == "audit-test-01" and wb["Declaration"]["B9"].value.date() == date(2026, 12, 2)
-    for bad in (["--cost-unit", "anthropic=euros"], ["--cost-unit", "nobody=cents"], ["--cost-unit", "cents"]):
+    for bad in (["--cost-unit", "anthropic=euros"], ["--cost-unit", "nobody=cents"], ["--cost-unit", "cents"],
+                ["--cost-unit", "aws=cents", "--cost-unit", "aws=dollars"]):          # a repeated vendor is an error
         with pytest.raises(SystemExit):
             B.main(["--load-dir", str(EXPORT), *bad, "-o", str(tmp_path / "x.xlsx")])
     empty = tmp_path / "e.xlsx"
@@ -914,32 +915,36 @@ def test_raw_row_pivot_catches_the_wildcard_mutant_and_the_send_path_refuses():
 
 
 def small_book() -> B.AuditData:
-    """Two accounts, three months each, revenue 1000 a month, direct cost 100 a month (pv_a) and 300 a month (pv_b)."""
+    """Two accounts, three months each (pv_a months 1 to 3, pv_b months 3 to 5), revenue 1000 a month, direct cost 100 a
+    month (pv_a) and 300 a month (pv_b)."""
     d = B.AuditData(declaration=dict(DECLARATION), cost_units=[{"vendor": "anthropic", "unit": "dollars"}])
-    for a, c in (("pv_a", "100.00"), ("pv_b", "300.00")):
-        d.revenue += _rev(a, [1, 2, 3])
-        d.cost += [_cost(a, "source_record_id", c, m) for m in (1, 2, 3)]
+    for a, c, months in (("pv_a", "100.00", (1, 2, 3)), ("pv_b", "300.00", (3, 4, 5))):    # only month 3 overlaps
+        d.revenue += _rev(a, list(months))
+        d.cost += [_cost(a, "source_record_id", c, m) for m in months]
     return d
 
 
 @needs_engine
 def test_pivot_alone_catches_cost_placed_in_another_accounts_period():
-    """(S3) A mutant that is not about key matching: cc_period_id ignores the account (Fixes(pid=False)), so pv_a's cost
-    lands in pv_b's period of the same month. Totals are unchanged (every cost dollar is still placed, pv_a's periods
-    are simply unscored), so the reconciliation, the revenue and cost checks and the key-map check all stay TRUE; only
-    the per-account tie of chk_pivot sees that pv_b carries 1,200 where its own raw rows hold 900. (chk_headline also
-    notices, because a per-account negative count differs; that is not asserted either way.)"""
+    """(S3) A mutant that is not about key matching: cc_period_id ignores the account (Fixes(pid=False)). Only month 3 is
+    shared by the two accounts, so only pv_a's month 3 cost (100) lands in pv_b's period; pv_a's months 1 and 2 stay
+    aligned (revenue 2,000, cost 200, not negative), pv_b carries 1,000 where its own raw rows hold 900, and every
+    total still reconciles (cost 1,200 = 1,200, revenue 5,000 = 5,000). Only the per-account tie of chk_pivot fails."""
     good = run("small_ok", small_book())
     assert good.cell("chk_all") is True and good.cell("chk_pivot") is True
     ids = good.col("ac_id")
     assert close(good.col("ac_direct_cost")[ids.index("pv_a")], 300.0) and close(good.col("ac_direct_cost")[ids.index("pv_b")], 900.0)
     bad = run("small_pid", small_book(), B.Fixes(pid=False))
     ids = bad.col("ac_id")
-    assert close(bad.col("ac_direct_cost")[ids.index("pv_b")], 1200.0)         # the main path is wrong
+    assert close(bad.col("ac_direct_cost")[ids.index("pv_b")], 1000.0)         # the main path is wrong (900 own rows)
     assert bad.cell("chk_pivot") is False
-    for name in ("book_recon_ok", "chk_revenue", "chk_cost", "chk_keymap"):
-        assert bad.cell(name) is True, name                                    # the checks that cannot see it
-    assert "chk_pivot" in bad.cell("chk_failed") and bad.cell("readout_state") == "checks_failed"
+    assert close(bad.col("ac_revenue")[ids.index("pv_a")], 2000.0)             # pv_a keeps its first two months
+    assert close(bad.col("ac_direct_cost")[ids.index("pv_a")], 200.0)
+    for name, _ in B.CHK_MEMBERS:
+        if name != "chk_pivot" and not name.endswith("_stated"):
+            assert bad.cell(name) is True, name                                # every other member sees nothing wrong
+    assert bad.cell("chk_headline") is True
+    assert bad.cell("chk_failed") == "chk_pivot" and bad.cell("readout_state") == "checks_failed"
 
 
 @needs_engine
