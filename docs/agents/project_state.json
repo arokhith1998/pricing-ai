@@ -2,7 +2,7 @@
   "version": 1,
   "objective": "Stand up the multi-agent engineering org and prove it on a real task",
   "sprint": "2026-08-29 agent-org phase 1",
-  "updated": "2026-12-20T20:43:42Z",
+  "updated": "2026-12-20T20:52:15Z",
   "config": {
     "max_concurrent": 4
   },
@@ -5248,7 +5248,7 @@
       "id": "PK-122",
       "title": "Workbook outputs the readout template still needs: Out_Credits, top_n_share, method appendix, PivotTable cross-check, cost-unit scale",
       "agent": "data-engineer",
-      "status": "REVIEW",
+      "status": "IN_PROGRESS",
       "dependencies": [
         "PK-118"
       ],
@@ -5278,12 +5278,12 @@
       "review": {
         "verdict": "reject",
         "by": "code-reviewer",
-        "notes": "REQUEST_CHANGES: B1 no-declaration book always fails chk_all and readout_state hides it; S1 cost unit undetected without stated totals; S2 Day 14 F21 wording and F20/F21 not on main; S3 chk_pivot independence overstated; S4 no failed-check names, AND skips text; nits",
-        "ts": "2026-12-20T20:18:39Z"
+        "notes": "re-review REQUEST_CHANGES: S3a pid mutant also trips chk_headline, spec :974 claims pivot alone; nits: repeated --cost-unit, blank vendor runbook note, chk_keymap x=TRUE, Day 12 wording",
+        "ts": "2026-12-20T20:52:15Z"
       },
       "blocked_by": null,
       "created": "2026-12-01T23:35:27Z",
-      "updated": "2026-12-20T20:43:42Z",
+      "updated": "2026-12-20T20:52:15Z",
       "notes": [
         {
           "ts": "2026-12-19T17:46:22Z",
@@ -5301,6 +5301,10 @@
         {
           "ts": "2026-12-20T20:43:42Z",
           "note": "PR #107"
+        },
+        {
+          "ts": "2026-12-20T20:52:15Z",
+          "note": "review rejected: re-review REQUEST_CHANGES: S3a pid mutant also trips chk_headline, spec :974 claims pivot alone; nits: repeated --cost-unit, blank vendor runbook note, chk_keymap x=TRUE, Day 12 wording"
         }
       ]
     },
